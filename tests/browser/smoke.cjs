@@ -44,39 +44,126 @@ async function main() {
       (links) => links.map((link) => link.hash.slice(1)).sort(),
     );
     assert.deepEqual(pageIds, navigationIds);
-    assert.equal(pageIds.length, 21);
+    assert.equal(pageIds.length, navigationIds.length);
+    assert.ok(pageIds.length > 0, "workspace should render at least one page");
+    for (const id of ["assess-ai", "systems", "framework-library", "documents"]) {
+      assert.ok(pageIds.includes(id), `workspace should render #${id}`);
+    }
     await assertAccessible(page);
 
     async function login(key) {
-      await page.getByLabel("Organisation API key").fill(key);
-      await page.getByRole("button", { name: "Open workspace" }).click();
+      const loginForm = page.locator("#login-form");
+      await loginForm.getByLabel("Organisation API key").fill(key);
+      await loginForm.getByRole("button", { name: "Open workspace" }).click();
       await page.getByRole("button", { name: "Sign out" }).waitFor();
     }
 
     await login(apiKey);
     await page.getByRole("link", { name: "Organisation setup" }).click();
-    await page.getByLabel("Organisation name").fill("Browser smoke tenant");
-    await page.getByLabel("Sector").fill("Technology");
-    await page.getByLabel("Jurisdiction").fill("UK");
-    await page.getByRole("button", { name: "Save organisation" }).click();
+    const organisationForm = page.locator("#organisation-form");
+    await organisationForm.getByLabel("Organisation name").fill("Browser smoke tenant");
+    await organisationForm.getByLabel("Sector").fill("Technology");
+    await organisationForm.getByLabel("Jurisdiction").fill("UK");
+    await organisationForm.getByRole("button", { name: "Save organisation" }).click();
     await page.getByText("Organisation saved.").waitFor();
 
     const today = new Date().toISOString().slice(0, 10);
     await page.getByRole("link", { name: "Executive reports" }).click();
-    await page.getByLabel("Period start").fill(today);
-    await page.getByLabel("Period end").fill(today);
-    await page.getByRole("button", { name: "Generate report" }).click();
+    const boardForm = page.locator("#board-form");
+    await boardForm.getByLabel("Period start").fill(today);
+    await boardForm.getByLabel("Period end").fill(today);
+    await boardForm.getByRole("button", { name: "Generate report" }).click();
     await page.getByText("0 assessments · 0 high risk").waitFor();
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Download PDF" }).click();
     assert.match((await download).suggestedFilename(), /^aigovkit-.*\.pdf$/);
     await assertAccessible(page);
 
+    await page.getByRole("link", { name: "Framework library" }).click();
+    await page.getByRole("heading", { name: "AI governance framework library" }).waitFor();
+    const frameworkList = page.locator("#framework-list");
+    await frameworkList.locator(".framework-item").first().waitFor();
+    assert.ok(await frameworkList.locator(".framework-item").count() > 0, "framework library should list documents");
+    assert.match(await page.locator("#framework-count").innerText(), /^\d+ documents · library version \d+\.\d+\.\d+$/);
+    const firstFramework = frameworkList.locator(".framework-item").first();
+    const frameworkTitle = await firstFramework.locator("h3").innerText();
+    await firstFramework.getByRole("button", { name: "Read " + frameworkTitle }).click();
+    const frameworkDetail = page.locator("#framework-detail");
+    await frameworkDetail.getByRole("heading", { name: frameworkTitle }).waitFor();
+    await frameworkDetail.getByRole("heading", { name: "Key requirements" }).waitFor();
+    await frameworkDetail.getByRole("heading", { name: "Implementation checklist" }).waitFor();
+    assert.ok(await frameworkDetail.locator("li").count() > 0, "framework detail should list requirements and checklist items");
+    assert.equal(await page.locator("#notice").innerText(), "");
+    await assertAccessible(page);
+
+    const systemName = "Browser smoke classifier " + Date.now();
+    await page.getByRole("link", { name: "AI use-case classifier" }).click();
+    await page.getByRole("heading", { name: "AI use-case risk classifier" }).waitFor();
+    const aiForm = page.locator("#ai-assessment-form");
+    await aiForm.getByLabel("System name").fill(systemName);
+    await aiForm.getByLabel("System kind").selectOption("use_case");
+    await aiForm.getByLabel("Domain").selectOption("customer_support");
+    await aiForm.getByLabel("What the system does").fill("Drafts support replies for a human agent to approve.");
+    await aiForm.getByLabel("Decision autonomy").selectOption("advisory");
+    await aiForm.getByLabel("Human oversight").selectOption("full_review");
+    await aiForm.getByLabel("None of these").check();
+    await aiForm.getByLabel("Affected people").selectOption("consumers");
+    await aiForm.getByLabel("Reach").selectOption("pilot");
+    await aiForm.getByLabel("Jurisdiction").selectOption("uk");
+    await aiForm.getByLabel("Owner").fill("Browser smoke owner");
+    await aiForm.getByLabel("Department", { exact: true }).fill("Browser smoke department");
+    await aiForm.getByLabel("Description").fill("Low-risk assistant that drafts support replies.");
+    await aiForm.getByRole("button", { name: "Run assessment" }).click();
+    await page.getByText("Assessment saved to the AI system register.").waitFor();
+    const aiResult = page.locator("#ai-assessment-result");
+    await aiResult.getByRole("heading", { name: systemName }).waitFor();
+    const tier = await aiResult.locator(".badge").innerText();
+    assert.ok(["Minimal", "Limited"].includes(tier), `expected a permitted low-risk tier, received ${tier}`);
+    await aiResult.getByRole("heading", { name: "Required actions" }).waitFor();
+    for (const action of ["Acknowledge the acceptable use policy", "Enable activity logging", "Register an incident channel"]) {
+      await aiResult.getByText(action).waitFor();
+    }
+    await assertAccessible(page);
+
+    await page.getByRole("link", { name: "AI system register" }).click();
+    await page.getByRole("heading", { name: "AI system register" }).waitFor();
+    const systemMetrics = page.locator("#system-metrics .metric");
+    await systemMetrics.first().waitFor();
+    assert.equal(await systemMetrics.count(), 4);
+    const systemList = page.locator("#system-list");
+    await systemList.locator("table").waitFor();
+    assert.equal(await systemList.getByRole("button", { name: systemName }).count(), 1);
+    assert.equal(await page.locator("#notice").innerText(), "");
+    await assertAccessible(page);
+
+    await page.getByRole("link", { name: "Document generator" }).click();
+    await page.getByRole("heading", { name: "Governance document generator" }).waitFor();
+    const documentForm = page.locator("#document-form");
+    const documentFields = page.locator("#doc-fields");
+    await page.locator("#doc-template").selectOption("acceptable-use-policy");
+    await documentFields.getByLabel("Organisation name").waitFor();
+    assert.ok(await documentFields.locator("label").count() > 0, "template selection should render fields");
+    await documentFields.getByLabel("Organisation name").fill("Browser smoke tenant");
+    await documentFields.getByLabel("Effective date").fill("1 March 2027");
+    await documentFields.getByLabel("Policy owner").fill("Head of AI governance");
+    await documentFields.getByLabel("Approved tools").fill("AIGovKit assistant");
+    await documentFields.getByLabel("Prohibited uses").fill("Entering customer records into unapproved tools");
+    await documentFields.getByLabel("Data handling rules").fill("Use approved tools only.");
+    await documentForm.getByRole("button", { name: "Generate Markdown" }).click();
+    await page.getByText("Markdown generated.").waitFor();
+    assert.match(await page.locator("#doc-preview").innerText(), /# Generative AI Acceptable Use Policy/);
+    const documentDownload = page.locator("#doc-download");
+    await documentDownload.waitFor({ state: "visible" });
+    assert.match(await documentDownload.getAttribute("href"), /^blob:/);
+    assert.equal(await documentDownload.getAttribute("download"), "generative-ai-acceptable-use-policy.md");
+    await assertAccessible(page);
+
     await page.getByRole("link", { name: "Training courses" }).click();
     await page.locator("#learning-course-select").selectOption("responsible-use-v1");
-    await page.getByLabel("Learner member ID").fill("reader");
-    await page.getByLabel("Due date").fill(today);
-    await page.getByRole("button", { name: "Assign training" }).click();
+    const learningAssign = page.locator("#learning-assign");
+    await learningAssign.getByLabel("Learner member ID").fill("reader");
+    await learningAssign.getByLabel("Due date").fill(today);
+    await learningAssign.getByRole("button", { name: "Assign training" }).click();
     await page.getByText(/reader · Due .* · assigned/).waitFor();
     const courseDraft = page.locator("#course-editor");
     await courseDraft.getByLabel("Course ID").fill("browser-course");

@@ -24,8 +24,21 @@ PREFIXES = (
     "learning.",
     "provider.",
     "reassessment.",
+    "ai_system.",
+    "ai_assessment.",
+    "guardrail_rule.",
+    "guardrail.",
+    "risk_report.",
+    "profile.",
+    "policy.",
+    "export.",
 )
 ACTION = "audit_export.batch"
+
+
+def export_filters() -> list[str]:
+    """LIKE patterns selecting the audit actions this exporter may deliver."""
+    return [prefix + "%" for prefix in PREFIXES]
 
 
 @router.post("/run")
@@ -58,7 +71,7 @@ def queue_batch(store: Store, actor: Actor) -> dict:
                      SELECT 1 FROM foundation_documents d
                      WHERE d.kind='audit_export_receipt' AND d.id=a.event_id::text
                    ) ORDER BY event_id LIMIT 100""",
-                ([prefix + "%" for prefix in PREFIXES],),
+                (export_filters(),),
             ).fetchall()
             if not rows:
                 return {"state": "idle", "events": 0}

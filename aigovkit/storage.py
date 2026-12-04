@@ -173,8 +173,18 @@ class PostgresInventory:
                 )
             ]
 
-    def put_document(self, kind: str, document_id: str, body: dict, *, replace=False):
-        # Only the singleton organisation profile uses replacement.
+    def put_document(
+        self,
+        kind: str,
+        document_id: str,
+        body: dict,
+        *,
+        replace=False,
+        action: str | None = None,
+    ):
+        # Replacement overwrites the single organisation profile in place; every
+        # other caller inserts, so a duplicate identifier fails instead of
+        # silently discarding an existing record.
         statement = (
             "INSERT INTO foundation_documents (kind, id, body) VALUES (%s, %s, %s)"
         )
@@ -183,12 +193,55 @@ class PostgresInventory:
         with self.connect() as conn:
             conn.execute(statement, (kind, document_id, Jsonb(body)))
 
-            self.audit(
-                conn,
-                "profile.updated" if replace else f"{kind}.created",
-                kind,
-                document_id,
+            if action is None:
+                action = f"{kind}.updated" if replace else f"{kind}.created"
+            self.audit(conn, action, kind, document_id)
+
+    def update_document(
+        self,
+        kind: str,
+        document_id: str,
+        body: dict,
+        *,
+        expected_updated_at: str,
+        action: str | None = None,
+    ) -> bool:
+        """Replace a document only while its stored ``updated_at`` is unchanged.
+
+        The compare-and-set, the write and the audit entry share one transaction,
+        so a caller that decided on an earlier read cannot overwrite a concurrent
+        writer and cannot leave an audit trail for a write that never happened.
+        """
+        with self.connect() as conn:
+            cursor = conn.execute(
+                """
+                UPDATE foundation_documents SET body = %s
+                WHERE kind = %s AND id = %s AND body->>'updated_at' = %s
+                """,
+                (Jsonb(body), kind, document_id, expected_updated_at),
             )
+            if cursor.rowcount == 0:
+                return False
+            self.audit(conn, action or f"{kind}.updated", kind, document_id)
+            return True
+
+    def put_documents(self, entries: Iterable[tuple[str, str, dict, str]]) -> None:
+        """Insert several documents and their audit events in one transaction.
+
+        All rows commit together or roll back together, so a multi-record
+        operation such as a system plus its risk assessment cannot half-succeed.
+        """
+        with self.connect() as conn:
+            for kind, document_id, body, action in entries:
+                conn.execute(
+                    "INSERT INTO foundation_documents (kind, id, body) VALUES (%s, %s, %s)",
+                    (kind, document_id, Jsonb(body)),
+                )
+                self.audit(conn, action, kind, document_id)
+
+    def record_audit(self, action: str, resource_type: str, resource_id: str) -> None:
+        with self.connect() as conn:
+            self.audit(conn, action, resource_type, resource_id)
 
     def get_document(self, kind: str, document_id: str) -> dict | None:
         with self.connect() as conn:

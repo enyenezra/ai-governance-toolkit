@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased AI Act assessment layer
+
+- Add a deterministic EU AI Act and NIST-aligned use-case classifier with a
+  pinned ruleset version. Rules and the weighted score each propose a tier and
+  the higher tier is reported, so a transparency duty no longer lowers a
+  high-risk result.
+- Add a curated framework library of seven cited documents, filterable by
+  jurisdiction, document type, risk category and text.
+- Add an AI system register that saves each use case with its assessment, tier,
+  score and status. Status changes require a justification and the current
+  `expected_updated_at`, and the update is a single conditional statement so a
+  concurrent write fails with 409 instead of bypassing the approval guard;
+  blocked or unacceptable systems cannot be approved.
+- Add an audit-export prefix for guardrail, risk-report, profile and policy
+  actions so those audit classes are delivered with the rest.
+- Add Markdown exports for an acceptable-use policy, vendor questionnaire and
+  model card.
+- Add workspace pages for the classifier, system register, framework library
+  and document generator.
+- Save the system and its assessment in one transaction, record system,
+  assessment and export actions in the audit log, and keep governance API
+  responses out of caches and content sniffing.
+
 ## Unreleased governance expansion
 
 - Add browser SSO, managed membership, access requests and recertification.

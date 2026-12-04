@@ -42,8 +42,27 @@ class Inventory(Protocol):
     def get_report(self, report_id: str) -> RiskReport | None: ...
     def list_reports(self, offset: int, limit: int) -> list[RiskReport]: ...
     def put_document(
-        self, kind: str, document_id: str, body: dict, *, replace=False
+        self,
+        kind: str,
+        document_id: str,
+        body: dict,
+        *,
+        replace=False,
+        action: str | None = None,
     ): ...
+    def update_document(
+        self,
+        kind: str,
+        document_id: str,
+        body: dict,
+        *,
+        expected_updated_at: str,
+        action: str | None = None,
+    ) -> bool: ...
+    def put_documents(self, entries: list[tuple[str, str, dict, str]]) -> None: ...
+    def record_audit(
+        self, action: str, resource_type: str, resource_id: str
+    ) -> None: ...
     def get_document(self, kind: str, document_id: str) -> dict | None: ...
     def documents(self, kind: str, offset: int, limit: int) -> list[dict]: ...
 

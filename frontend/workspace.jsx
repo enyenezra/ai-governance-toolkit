@@ -24,6 +24,10 @@ import {
   TrainingPage,
   AuditPage,
   ControlsPage,
+  AssessAiPage,
+  SystemsPage,
+  FrameworkLibraryPage,
+  DocumentsPage,
 } from "./workspace-pages.jsx";
 
 function Workspace() {
@@ -36,6 +40,10 @@ function Workspace() {
           <a href="#executive" id="executive-link" hidden>Executive reports</a>
           <a href="#organisation">Organisation setup</a>
           <a href="#inventory">AI systems &amp; agents</a>
+          <a href="#assess-ai">AI use-case classifier</a>
+          <a href="#systems">AI system register</a>
+          <a href="#framework-library">Framework library</a>
+          <a href="#documents">Document generator</a>
           <a href="#readiness">Readiness assessment</a>
           <a href="#risk">Risk assessment</a>
           <a href="#generator">AI policy generator</a>
@@ -76,6 +84,10 @@ function Workspace() {
             <OverviewPage />
             <OrganisationPage />
             <InventoryPage />
+            <AssessAiPage />
+            <SystemsPage />
+            <FrameworkLibraryPage />
+            <DocumentsPage />
             <ReadinessPage />
             <RiskPage />
             <GeneratorPage />

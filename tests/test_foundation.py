@@ -33,7 +33,9 @@ def test_workspace_assets():
         response = client.get(path)
         assert response.status_code == 200
         assert f"/assets/generated/{script}" in response.text
-        assert "default-src 'self'" in response.headers["Content-Security-Policy"]
+        csp = response.headers["Content-Security-Policy"]
+        assert "default-src 'self'" in csp
+        assert "script-src 'self'" in csp
 
 
 def test_invalid_explicit_tenant_config_does_not_fall_back(monkeypatch):

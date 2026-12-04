@@ -51,6 +51,90 @@ and have no update endpoint. They do not preserve an inventory snapshot or prove
 that approval happened. The scoring rubric maps low, medium and high risks to
 25, 50 and 100. These values are ordinal indicators.
 
+## EU AI Act assessment layer
+
+`aigovkit/risk_engine.py` is a pure, deterministic classifier. It maps validated
+use-case answers to an EU AI Act tier and a 0-100 exposure score and returns a
+frozen result with the factor breakdown, rationale, assumptions and an action
+list drawn from a fixed catalogue. `RULESET_VERSION` is `1.0.0` and is stored
+with every assessment; changing a rule, weight or threshold requires a new
+version. Seven weighted factors produce the score: domain 20, autonomy 15,
+oversight 15, data sensitivity 15, affected persons 15, reach 10 and vendor
+control 10. Impact and likelihood are reported as separate 1-5 heat axes for
+prioritisation. Score thresholds are 65 for high and 35 for limited risk.
+
+Rules and the score each propose a tier, and the higher tier wins. A prohibited
+practice indicator yields unacceptable risk; an Annex III domain, clinical PHI,
+automated decisions without meaningful oversight, or sensitive data beyond pilot
+scale yields high risk; interaction with people or synthetic content adds a
+transparency duty at limited risk. Because the maximum decides, a transparency
+duty cannot lower a high-risk or high-scoring system. The recommended status
+follows the tier: `blocked`, `action_required` or `in_review`.
+
+`aigovkit/framework_library.py` serves seven curated documents: the EU AI Act,
+NIST AI RMF 1.0, the NIST Generative AI Profile, the OWASP LLM Top 10, ISO/IEC
+42001, US Executive Order 14110 (marked rescinded) and UK ICO guidance. The
+list endpoint accepts `jurisdiction`, `doc_type`, `risk_category` and `q`
+filters and returns summaries with requirement and checklist counts.
+`GET /v1/framework-library/{slug}` returns the requirements, the checklist with
+evidence hints, the source URL and any note. Every entry is paraphrase plus
+citation, not legal advice. Obligations under the EU AI Act apply in stages, so
+confirm which ones are in force and the timeline that applies to a system. The
+rescinded Executive Order is retained for reference only. ISO/IEC 42001 is
+described from its public overview because the standard text is paywalled.
+
+`aigovkit/systems.py` owns the register. `POST /v1/systems/assessments` runs the
+classifier and writes an `ai_system` document and an `ai_assessment` document
+through `Store.put_documents`, which commits both rows and the
+`ai_assessment.created` and `ai_system.created` audit events in one transaction,
+so a failure leaves no orphan record. The assessment stores the answers, the
+result, the ruleset version, the linked system ID and `created_by` for named
+members. `GET /v1/systems` lists the newest records first and filters on status,
+risk tier, kind, department and free text with offset and limit pagination.
+`GET /v1/systems/summary` counts tiers and statuses, averages the score and
+reports the number of high or unacceptable systems. `GET /v1/systems/{id}` and
+`GET /v1/systems/{id}/assessment` read one record at a time.
+
+`PATCH /v1/systems/{id}` updates status, owner, department, description or
+vendor model. A status change requires a justification of at least five
+characters and the current `updated_at` as `expected_updated_at`, which is
+rejected with 422 when missing, and appends a bounded status history entry with
+the previous status, new status, time, actor member, credential and
+justification. The status history keeps the newest 50 transitions; older entries
+are dropped from the endpoint, while the audit log records that a change occurred
+without its from/to values. When `expected_updated_at` is supplied it must match
+the stored `updated_at` or the request fails with 409. The write
+itself is a conditional update (`Store.update_document`) that compares
+`updated_at` and replaces the body in one transaction, so a concurrent writer
+that commits after the read makes this request fail with 409 instead of
+bypassing the approval guard, and a losing request records no audit event. An
+approval is refused with 409 while the system is blocked or its tier is
+unacceptable. The audit action is `ai_system.status_changed` for a status change
+and `ai_system.updated` otherwise; both are visible in the restricted audit
+view.
+
+`aigovkit/exports.py` provides `GET /v1/export-templates` and
+`POST /v1/exports/{template_id}` for an acceptable-use policy, vendor
+questionnaire and model card. Export rejects unknown or missing required fields,
+escapes markup and returns Markdown with a suggested filename. It records
+`export.generated` against the template and does not store the submitted
+values.
+
+Every route depends on `authenticate`. Readers may list and read; writes require
+an editor credential and a reader key receives 403. In single-organisation mode
+`AIGOVKIT_API_KEY` acts as an editor. Responses under `/v1/` carry
+`Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, and the
+workspace pages carry the browser content security policy.
+
+Current limits: `GET /v1/systems` returns the newest 50 records unless a limit
+is supplied. The answers include a geography, but the classifier always reports
+an EU AI Act tier, so a US or UK answer does not switch regime. Assessment
+creation has no idempotency key, so a retried request creates another system and
+assessment; the workspace form resets after a successful save. Assessment free
+text may contain personal or sensitive data and has no automated retention or
+redaction policy. Status changes are audited but not role-separated: the same
+editor can move a blocked high-risk system back to review and then approve it.
+
 ## Connectors and limits
 
 `InventoryConnector.records()` yields typed candidate records. The local JSON
@@ -67,5 +151,5 @@ writes inventory or alters access. No connector sends data to an LLM.
 Version 0.1.0 loads the inventory for each evaluation and relies on an operator
 to verify declarations. It supports small inventories. Tenant keys isolate
 records at the application layer. Use a separate deployment and database if
-you need an infrastructure isolation boundary. Additional provider connectors, approval
-workflows, audit logs and enterprise identity are future work.
+you need an infrastructure isolation boundary. Further provider connectors remain
+future work.

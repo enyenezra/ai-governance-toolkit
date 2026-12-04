@@ -32,6 +32,43 @@ Named members can acknowledge a specific published version. See the
 guides for the workflow, and the [foundation plan](docs/foundation-plan.md) for the baseline audit, security
 model and release roadmap.
 
+## AI Act assessment layer
+
+The workspace adds four routes: `/workspace#assess-ai` classifies a use case,
+`/workspace#systems` lists the AI system register, `/workspace#framework-library`
+browses cited summaries, and `/workspace#documents` generates governance drafts.
+
+The classifier applies a deterministic EU AI Act and NIST-aligned ruleset
+(version 1.0.0) and returns a tier, a 0-100 score, a factor breakdown and a
+required-action list. Rules and the score each propose a tier and the higher one
+is reported. Saving an assessment registers the use case with its owner,
+department and status in the same transaction. Editors change status with a
+justification and the current `expected_updated_at`; the write is a conditional
+update, so a stale or concurrent change returns 409 instead of bypassing the
+approval guard. Blocked or unacceptable systems cannot be approved directly, but
+status changes are not role-separated: the same editor can return a blocked
+high-risk system to review and then approve it. Readers can view the register but
+cannot write.
+
+The register lists the newest 50 systems by default. Geography is captured, but
+the classifier always reports an EU AI Act tier. Assessment creation has no
+idempotency key, so a repeated request adds a second record. Assessment free
+text may contain personal or sensitive data and has no automated retention
+policy.
+
+The framework library holds seven curated documents. Summaries are paraphrase
+plus citation, not legal advice, and the set is not exhaustive; verify against
+the current official text. EU AI Act obligations apply in stages and Executive
+Order 14110 is marked rescinded.
+
+The new endpoints are `GET /v1/framework-library`,
+`GET /v1/framework-library/{slug}`, `POST /v1/systems/assessments`,
+`GET /v1/systems`, `GET /v1/systems/summary`, `GET /v1/systems/{id}`,
+`GET /v1/systems/{id}/assessment`, `PATCH /v1/systems/{id}`,
+`GET /v1/export-templates` and `POST /v1/exports/{template_id}`. See
+[the architecture](docs/architecture.md#eu-ai-act-assessment-layer) for the
+ruleset, data model and access rules.
+
 ## Run a local demo
 
 The single-organisation demo requires Docker Compose and a terminal. Run these commands from
@@ -171,6 +208,7 @@ reads PostgreSQL metadata and makes no changes. See the
 | Agent permission checker | Scans declared connections and flags unneeded, restricted and high-impact actions. Offline JSON import and a read-only PostgreSQL table-grant verifier are available |
 | Data classification | Explainable suggestions from structured flags. A human records the applicable classification |
 | Risk scoring and reporting | Versioned JSON findings, controls and saved reports. Scores are 25 for low, 50 for medium, and 100 for high |
+| AI Act assessment | Deterministic EU AI Act tier and NIST-aligned score with a saved action plan. Register status changes and Markdown document exports are editor-only |
 | Developer integrations | REST and OpenAPI, synthetic examples, and a documented read-only connector contract. Other providers are unimplemented |
 | Open-source infrastructure | Docker Compose, PostgreSQL integration tests, CI, MIT licence, contribution and security docs, and issue templates |
 | Policy workflow | Save immutable revisions, require independent review and publication, and record acknowledgements against the exact published version |

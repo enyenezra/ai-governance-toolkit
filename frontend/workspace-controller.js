@@ -39,7 +39,9 @@ export function initializeWorkspace() {
       const errors = Array.isArray(value.detail)
         ? value.detail.map((entry) => entry.loc.slice(1).join(".") + " · " + entry.msg).join("; ")
         : value.detail;
-      throw new Error(errors || "Request failed.");
+      const error = new Error(errors || "Request failed.");
+      error.status = response.status;
+      throw error;
     }
     return value;
   }
@@ -291,6 +293,324 @@ export function initializeWorkspace() {
     table("entries", ["Name", "Type", "ID", "Owner"], rows.map((item) => [
       item.name, item.kind === "tool" ? "Application" : "Agent", item.id, item.owner,
     ]), "No matching systems.");
+  }
+
+  const TIER_LABELS = {
+    unacceptable: "Unacceptable",
+    high: "High",
+    limited: "Limited",
+    minimal: "Minimal",
+  };
+
+  function badge(tier) {
+    return node("span", TIER_LABELS[tier] ?? tier, "badge tier-" + (tier || "minimal"));
+  }
+
+  function domTable(columns, rows) {
+    const scroll = node("div", undefined, "table-scroll");
+    const element = node("table");
+    const head = node("thead");
+    const headRow = node("tr");
+    for (const column of columns) {
+      const cell = node("th", column);
+      cell.scope = "col";
+      headRow.append(cell);
+    }
+    head.append(headRow);
+    const body = node("tbody");
+    for (const values of rows) {
+      const row = node("tr");
+      for (const value of values) {
+        const cell = node("td");
+        if (value instanceof Node) cell.append(value);
+        else cell.textContent = String(value ?? "—");
+        row.append(cell);
+      }
+      body.append(row);
+    }
+    element.append(head, body);
+    scroll.append(element);
+    return scroll;
+  }
+
+  function metricCard(label, value) {
+    const card = node("section", undefined, "card metric");
+    card.append(node("strong", String(value)), node("span", label));
+    return card;
+  }
+
+  function tierSummary(tier, score, status) {
+    const line = node("p");
+    line.append(badge(tier), document.createTextNode(`  ${score}/100 · ${String(status).replaceAll("_", " ")}`));
+    return line;
+  }
+
+  function factorTable(result) {
+    return domTable(["Factor", "Level", "Points", "Note"], result.factor_breakdown.map((factor) => [
+      factor.label, `${factor.level}/3`, factor.points, factor.note,
+    ]));
+  }
+
+  function actionList(result) {
+    return list(result.required_actions.map((action) =>
+      `${action.title} — ${action.detail}${action.framework_ref ? ` [${action.framework_ref}]` : ""}`));
+  }
+
+  const SYSTEM_STATUS_OPTIONS = [
+    ["approved", "Approved"],
+    ["in_review", "In review"],
+    ["action_required", "Action required"],
+    ["blocked", "Blocked"],
+  ];
+
+  function statusForm(system, assessment) {
+    const approvalUnavailable = system.status === "blocked" || system.risk_tier === "unacceptable";
+    const form = node("form");
+    form.id = "system-status-form";
+    form.className = "status-form";
+    form.dataset.baselineStatus = system.status;
+
+    const statusLabel = node("label", "New status");
+    const statusField = node("select");
+    statusField.name = "status";
+    statusField.id = "system-status";
+    for (const [value, label] of SYSTEM_STATUS_OPTIONS) {
+      if (approvalUnavailable && value === "approved") continue;
+      statusField.append(new Option(label, value));
+    }
+    if (![...statusField.options].some((option) => option.value === system.status)) {
+      statusField.append(new Option(String(system.status).replaceAll("_", " "), system.status));
+    }
+    statusField.value = system.status;
+    statusLabel.append(statusField);
+
+    const justificationLabel = node("label", "Justification");
+    const justification = node("textarea");
+    justification.name = "justification";
+    justification.id = "system-status-justification";
+    justification.required = true;
+    justification.minLength = 5;
+    justification.maxLength = 500;
+    justificationLabel.append(justification);
+
+    const expected = node("input");
+    expected.type = "hidden";
+    expected.name = "expected_updated_at";
+    expected.value = system.updated_at ?? "";
+
+    const submit = node("button", "Update status");
+    form.append(statusLabel, justificationLabel, expected, submit);
+    if (approvalUnavailable) {
+      form.append(node("p",
+        "Approval is not offered while this system is blocked or rated unacceptable. Reassess the use case before approving it.",
+        "hint"));
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const { status, justification: note } = Object.fromEntries(new FormData(form));
+      if (status === form.dataset.baselineStatus) {
+        showNotice("Select a different status.");
+        return;
+      }
+      submit.disabled = true;
+      showNotice();
+      try {
+        const payload = { status, justification: note };
+        if (expected.value) payload.expected_updated_at = expected.value;
+        const updated = await request(`/systems/${encodeURIComponent(system.id)}`, "PATCH", payload);
+        renderSystemDetail(updated, assessment);
+        byId("system-status")?.focus();
+        showNotice("System status updated.");
+        try {
+          await loadSystems();
+        } catch {
+          // The write succeeded; a metrics refresh failure must not hide that.
+        }
+      } catch (error) {
+        if (error.status === 409) {
+          try {
+            await openSystem(system.id);
+          } catch (refreshError) {
+            showNotice(refreshError.message);
+            return;
+          }
+          const refreshed = byId("system-status-justification");
+          if (refreshed) refreshed.value = note;
+          byId("system-status")?.focus();
+        }
+        showNotice(error.message);
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    return form;
+  }
+
+  function renderSystemDetail(system, assessment) {
+    const result = assessment.result;
+    byId("system-detail").replaceChildren(
+      node("h3", system.name),
+      tierSummary(system.risk_tier, system.risk_score, system.status),
+      node("p", `${system.owner} · ${system.department} · ${system.kind.replaceAll("_", " ")} · data: ${system.data_sensitivity.replaceAll("_", " ")}`),
+      ...(system.vendor_model ? [node("p", "Vendor / model: " + system.vendor_model)] : []),
+      ...(system.description ? [node("p", system.description)] : []),
+      ...(session.role === "editor" ? [statusForm(system, assessment)] : []),
+      node("h4", "Assessment rationale"), list(result.rationale),
+      node("h4", "Factor breakdown"), factorTable(result),
+      node("h4", "Required actions"), actionList(result),
+      ...(result.assumptions.length ? [node("h4", "Assumptions"), list(result.assumptions)] : []),
+    );
+  }
+
+  async function openSystem(systemId) {
+    const [system, assessment] = await Promise.all([
+      request(`/systems/${encodeURIComponent(systemId)}`),
+      request(`/systems/${encodeURIComponent(systemId)}/assessment`),
+    ]);
+    renderSystemDetail(system, assessment);
+  }
+
+  function renderAiResult(body) {
+    const result = body.assessment.result;
+    byId("ai-assessment-result").replaceChildren(
+      node("h3", body.system.name),
+      tierSummary(result.eu_ai_act_tier, result.score, result.recommended_status),
+      node("p", `Ruleset ${body.assessment.ruleset_version} · impact ${result.impact}/5 · likelihood ${result.likelihood}/5`),
+      ...(result.prohibited_practice ? [node("p", "Prohibited-practice indicators apply: stop and obtain legal review.")] : []),
+      node("h4", "Rationale"), list(result.rationale),
+      node("h4", "Score breakdown"), factorTable(result),
+      node("h4", "Required actions"), actionList(result),
+      ...(result.assumptions.length ? [node("h4", "Assumptions"), list(result.assumptions)] : []),
+    );
+  }
+
+  async function loadFrameworks() {
+    const data = new FormData(byId("framework-filter"));
+    const params = new URLSearchParams([...data].filter(([, value]) => value));
+    const body = await request("/framework-library?" + params);
+    byId("framework-count").textContent = `${body.count} documents · library version ${body.library_version}`;
+    const target = byId("framework-list");
+    if (!body.documents.length) {
+      target.replaceChildren(node("p", "No documents match these filters."));
+      return;
+    }
+    target.replaceChildren(...body.documents.map((document) => {
+      const item = node("article", undefined, "framework-item");
+      const head = node("div", undefined, "section-head");
+      const open = node("button", "Read", "secondary");
+      open.type = "button";
+      open.setAttribute("aria-label", "Read " + document.title);
+      open.addEventListener("click", () => runPolicyAction(() => openFramework(document.slug)));
+      head.append(node("h3", document.title), open);
+      item.append(
+        head,
+        node("p", `${document.issuer} · ${document.jurisdiction.toUpperCase()} · ${document.doc_type.replaceAll("_", " ")} · ${document.version_label} · ${document.status}`),
+        node("p", document.summary),
+      );
+      return item;
+    }));
+  }
+
+  function sourceLine(url) {
+    const line = node("p");
+    line.append(document.createTextNode("Source: "));
+    const link = node("a", url);
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    line.append(link);
+    return line;
+  }
+
+  async function openFramework(slug) {
+    const body = await request(`/framework-library/${encodeURIComponent(slug)}`);
+    const document = body.document;
+    byId("framework-detail").replaceChildren(
+      node("h3", document.title),
+      node("p", `${document.issuer} · ${document.version_label} · ${document.status}`),
+      node("h4", "Key requirements"),
+      list(document.requirements.map((item) => `${item.text} (${item.ref})`)),
+      node("h4", "Implementation checklist"),
+      list(document.checklist.map((item) =>
+        item.evidence_hint ? `${item.label} — ${item.evidence_hint}` : item.label)),
+      ...(document.note ? [node("p", document.note)] : []),
+      sourceLine(document.source_url),
+      node("p", body.disclaimer),
+    );
+  }
+
+  async function loadSystems() {
+    const data = new FormData(byId("system-filter"));
+    const params = new URLSearchParams([...data].filter(([, value]) => value));
+    const [summary, body] = await Promise.all([
+      request("/systems/summary"),
+      request("/systems?" + params),
+    ]);
+    byId("system-metrics").replaceChildren(
+      metricCard("Registered systems", summary.total),
+      metricCard("High or unacceptable", summary.high_or_unacceptable),
+      metricCard("Approved", summary.by_status.approved ?? 0),
+      metricCard("Average score", summary.average_risk_score),
+    );
+    const target = byId("system-list");
+    if (!body.systems.length) {
+      target.replaceChildren(node("p", "No systems match these filters. Run a use-case assessment to add one."));
+      return;
+    }
+    target.replaceChildren(domTable(
+      ["System", "Department", "Tier", "Score", "Status", "Owner"],
+      body.systems.map((system) => {
+        const open = node("button", system.name, "secondary");
+        open.type = "button";
+        open.addEventListener("click", () => runPolicyAction(() => openSystem(system.id)));
+        return [
+          open,
+          system.department,
+          badge(system.risk_tier),
+          system.risk_score,
+          system.status.replaceAll("_", " "),
+          system.owner,
+        ];
+      }),
+    ));
+  }
+
+  let documentTemplates = null;
+
+  async function loadDocuments() {
+    if (!documentTemplates) {
+      const body = await request("/export-templates");
+      documentTemplates = body.templates;
+      byId("doc-template").replaceChildren(...documentTemplates.map((template) =>
+        new Option(template.name, template.id)));
+    }
+    renderDocumentFields();
+  }
+
+  function resetDocumentOutput() {
+    const link = byId("doc-download");
+    if (link.href.startsWith("blob:")) URL.revokeObjectURL(link.href);
+    link.removeAttribute("href");
+    link.hidden = true;
+    byId("doc-preview").textContent = "Choose a template to begin.";
+  }
+
+  function renderDocumentFields() {
+    if (!documentTemplates) return;
+    const template = documentTemplates.find((entry) => entry.id === byId("doc-template").value);
+    if (!template) return;
+    resetDocumentOutput();
+    byId("doc-fields").replaceChildren(...template.fields.map((field) => {
+      const label = node("label", field.label + (field.required ? " *" : ""));
+      const input = field.multiline ? node("textarea") : node("input");
+      input.name = field.key;
+      input.maxLength = 4000;
+      input.required = field.required;
+      if (field.hint) label.append(node("small", field.hint, "hint"));
+      label.append(input);
+      return label;
+    }));
   }
 
   const load = {
@@ -722,6 +1042,10 @@ export function initializeWorkspace() {
         control.id, control.description, control.status,
       ]));
     },
+    "assess-ai": () => {},
+    systems: () => loadSystems(),
+    "framework-library": () => loadFrameworks(),
+    documents: () => loadDocuments(),
   };
 
   function renderAccessRequest(item) {
@@ -877,6 +1201,91 @@ export function initializeWorkspace() {
     data.applies_to_agents = Boolean(data.applies_to_agents);
     renderDraft("draft-preview", await request("/policy-drafts", "POST", data));
     showNotice("Policy draft saved.");
+  });
+  onSubmit("framework-filter", loadFrameworks);
+  onSubmit("system-filter", loadSystems);
+  onSubmit("document-form", async (data) => {
+    const values = Object.fromEntries(Object.entries(data).filter(
+      ([key, value]) => key !== "template_id" && String(value).trim() !== "",
+    ));
+    const body = await request(
+      `/exports/${encodeURIComponent(byId("doc-template").value)}`, "POST", { values },
+    );
+    byId("doc-preview").textContent = body.markdown;
+    const link = byId("doc-download");
+    if (link.href.startsWith("blob:")) URL.revokeObjectURL(link.href);
+    link.href = URL.createObjectURL(new Blob([body.markdown], { type: "text/markdown" }));
+    link.download = body.filename;
+    link.hidden = false;
+    showNotice("Markdown generated.");
+  });
+  byId("doc-template").addEventListener("change", () => runPolicyAction(renderDocumentFields));
+
+  const aiForm = byId("ai-assessment-form");
+  const vendorToggle = aiForm.elements.namedItem("vendor_involved");
+  const vendorRetention = aiForm.elements.namedItem("vendor_retention");
+  const syncVendorRetention = () => {
+    vendorRetention.disabled = !vendorToggle.checked;
+  };
+  vendorToggle.addEventListener("change", syncVendorRetention);
+  syncVendorRetention();
+
+  const dataTypeInputs = [...aiForm.querySelectorAll('input[name="data_types"]')];
+  const noneDataType = dataTypeInputs.find((input) => input.value === "none");
+  for (const input of dataTypeInputs) {
+    input.addEventListener("change", () => {
+      if (!input.checked) return;
+      for (const other of dataTypeInputs) {
+        if (other !== input && (input === noneDataType || other === noneDataType)) other.checked = false;
+      }
+    });
+  }
+
+  aiForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    showNotice();
+    try {
+      const data = Object.fromEntries(new FormData(form));
+      const checked = (name) => [...form.querySelectorAll(`input[name="${name}"]:checked`)].map((input) => input.value);
+      const dataTypes = checked("data_types");
+      const vendor = form.elements.vendor_involved.checked;
+      const body = await request("/systems/assessments", "POST", {
+        answers: {
+          system_name: data.system_name,
+          system_kind: data.system_kind,
+          domain: data.domain,
+          domain_detail: data.domain_detail,
+          autonomy: data.autonomy,
+          oversight: data.oversight,
+          data_types: dataTypes.length ? dataTypes : ["none"],
+          affected_persons: data.affected_persons,
+          reach: data.reach,
+          geography: data.geography,
+          vendor_involved: vendor,
+          vendor_retention: vendor ? data.vendor_retention : "no_vendor_data",
+          prohibited_indicators: checked("prohibited"),
+          interacts_with_people: form.elements.interacts_with_people.checked,
+          generates_synthetic_content: form.elements.generates_synthetic_content.checked,
+        },
+        details: {
+          owner: data.owner,
+          department: data.department,
+          description: data.description ?? "",
+          vendor_model: data.vendor_model || null,
+        },
+      });
+      renderAiResult(body);
+      showNotice("Assessment saved to the AI system register.");
+      form.reset();
+      syncVendorRetention();
+    } catch (error) {
+      showNotice(error.message);
+    } finally {
+      button.disabled = false;
+    }
   });
 
   byId("register-kind").addEventListener("change", () => runPolicyAction(() => load.operations()));

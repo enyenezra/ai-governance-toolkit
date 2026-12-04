@@ -15,7 +15,9 @@ from aigovkit.containment import router as containment_router
 from aigovkit.course_authoring import router as course_authoring_router
 from aigovkit.device_discovery import router as device_router
 from aigovkit.enterprise import router as enterprise_router
+from aigovkit.exports import router as exports_router
 from aigovkit.foundation import router as foundation_router
+from aigovkit.framework_library import router as framework_library_router
 from aigovkit.governance_jobs import router as governance_jobs_router
 from aigovkit.guardrails import router as gate_router
 from aigovkit.learning import router as learning_router
@@ -27,6 +29,7 @@ from aigovkit.policy_review import router as review_router
 from aigovkit.provider_enforcement import router as provider_router
 from aigovkit.readiness_extensions import router as readiness_router
 from aigovkit.sso import router as sso_router
+from aigovkit.systems import router as systems_router
 from aigovkit.workspace_discovery import router as workspace_discovery_router
 
 app = FastAPI(title="AI Governance Toolkit", version="0.1.0")
@@ -52,6 +55,9 @@ app.include_router(readiness_router)
 app.include_router(foundation_router)
 app.include_router(review_router)
 app.include_router(publication_router)
+app.include_router(framework_library_router)
+app.include_router(systems_router)
+app.include_router(exports_router)
 
 
 @app.middleware("http")
@@ -59,6 +65,7 @@ async def protect_sensitive_responses(request: Request, call_next):
     response = await call_next(request)
     if request.url.path.startswith("/v1/"):
         response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
     if request.url.path.startswith("/v1/sso/"):
         response.headers["Referrer-Policy"] = "no-referrer"
     return response
@@ -66,7 +73,7 @@ async def protect_sensitive_responses(request: Request, call_next):
 
 BROWSER_CSP = (
     "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; "
-    "object-src 'none'; form-action 'self'"
+    "object-src 'none'; form-action 'self'; script-src 'self'"
 )
 WEB_DIR = Path(__file__).resolve().parent / "web"
 app.mount("/assets", StaticFiles(directory=WEB_DIR), name="assets")
