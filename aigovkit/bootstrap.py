@@ -7,6 +7,8 @@ from aigovkit.seed_systems import SEED_MEMBER, seed_ai_systems
 from aigovkit.storage import PostgresInventory
 from aigovkit.tenancy import Session, configured_tenants, schema_for
 
+IMPORT_MEMBER = "json-import"
+
 
 def targets(
     tenant: str | None, scopes: dict[str, str]
@@ -56,14 +58,21 @@ def main() -> None:
             "Specify --tenant before seeding sample AI systems in tenant mode."
         )
     for tenant_id, schema in targets(args.tenant, scopes):
-        store = PostgresInventory(os.environ["AIGOVKIT_DATABASE_URL"], schema)
+        import_actor = (
+            Session(tenant_id, "editor", member=IMPORT_MEMBER, credential="api_key")
+            if records is not None
+            else None
+        )
+        store = PostgresInventory(
+            os.environ["AIGOVKIT_DATABASE_URL"], schema, actor=import_actor
+        )
         store.initialize()
         if records is not None:
             store.put(records)
         if args.seed_ai_systems:
-            # A dedicated store carries the seed identity, so the import path
-            # above stays unattributed while every seeded pair is audited as
-            # sample-seed. Notification rows still follow EVENT_PRIORITIES.
+            # A dedicated store carries the seed identity so sample rows are
+            # never attributed to the import actor. Notification rows still
+            # follow EVENT_PRIORITIES.
             seed_store = PostgresInventory(
                 os.environ["AIGOVKIT_DATABASE_URL"],
                 schema,

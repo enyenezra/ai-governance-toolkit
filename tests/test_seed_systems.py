@@ -195,6 +195,38 @@ def test_bootstrap_targets_default_schema_or_selected_tenant():
     assert targets("acme", {"acme": "tenant_acme"}) == [("acme", "tenant_acme")]
 
 
+def test_json_import_carries_an_audit_actor(monkeypatch, tmp_path):
+    monkeypatch.delenv("AIGOVKIT_TENANTS", raising=False)
+    source = tmp_path / "inventory.json"
+    source.write_text(
+        json.dumps(
+            [
+                {
+                    "kind": "asset",
+                    "id": "imported-asset",
+                    "name": "Imported asset",
+                    "classification": "internal",
+                }
+            ]
+        )
+    )
+    (store,), _ = run_bootstrap(monkeypatch, ["--import-json", str(source)])
+    assert store.actor == Session(
+        None, "editor", member=bootstrap.IMPORT_MEMBER, credential="api_key"
+    )
+    assert [(record.kind, record.id) for record in store.imported] == [
+        ("asset", "imported-asset")
+    ]
+
+    monkeypatch.setenv("AIGOVKIT_TENANTS", TENANTS)
+    (tenant_store,), _ = run_bootstrap(
+        monkeypatch, ["--tenant", "acme", "--import-json", str(source)]
+    )
+    assert tenant_store.actor == Session(
+        "acme", "editor", member=bootstrap.IMPORT_MEMBER, credential="api_key"
+    )
+
+
 def test_single_organisation_seed_writes_with_the_sample_actor(monkeypatch):
     monkeypatch.delenv("AIGOVKIT_TENANTS", raising=False)
     (plain, seed_store), seeded = run_bootstrap(monkeypatch, ["--seed-ai-systems"])

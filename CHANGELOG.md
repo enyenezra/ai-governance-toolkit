@@ -4,6 +4,8 @@
 
 - Attribute seeded sample systems and assessments to `sample-seed`, mark both
   documents `sample`, and audit every seed write with an in-app outbox event.
+- Attribute JSON inventory imports to `json-import` so each upsert writes an
+  `inventory.upserted` audit event instead of passing through unaudited.
 - Require `--tenant` before seeding sample AI systems when tenants are
   configured, so one bootstrap run cannot fan sample data across every schema.
 - Cap PDF exports at 25,000 characters or 1,200 lines and return 422 before
