@@ -59,7 +59,7 @@ def main() -> None:
         )
     for tenant_id, schema in targets(args.tenant, scopes):
         import_actor = (
-            Session(tenant_id, "editor", member=IMPORT_MEMBER, credential="api_key")
+            Session(tenant_id, "editor", member=IMPORT_MEMBER, credential="bootstrap")
             if records is not None
             else None
         )
@@ -77,7 +77,7 @@ def main() -> None:
                 os.environ["AIGOVKIT_DATABASE_URL"],
                 schema,
                 actor=Session(
-                    tenant_id, "editor", member=SEED_MEMBER, credential="api_key"
+                    tenant_id, "editor", member=SEED_MEMBER, credential="bootstrap"
                 ),
             )
             count = seed_ai_systems(seed_store)

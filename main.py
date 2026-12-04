@@ -28,11 +28,13 @@ from aigovkit.policy_publication import router as publication_router
 from aigovkit.policy_review import router as review_router
 from aigovkit.provider_enforcement import router as provider_router
 from aigovkit.readiness_extensions import router as readiness_router
+from aigovkit.request_limits import RequestBodyLimitMiddleware
 from aigovkit.sso import router as sso_router
 from aigovkit.systems import router as systems_router
 from aigovkit.workspace_discovery import router as workspace_discovery_router
 
 app = FastAPI(title="AI Governance Toolkit", version="0.1.0")
+app.add_middleware(RequestBodyLimitMiddleware)
 app.include_router(router)
 app.include_router(assurance_router)
 app.include_router(board_router)

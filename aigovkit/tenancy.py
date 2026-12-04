@@ -52,7 +52,7 @@ class Session:
     tenant: str | None
     role: Role
     member: str | None = None
-    credential: Literal["api_key", "oidc"] = "api_key"
+    credential: Literal["api_key", "oidc", "bootstrap"] = "api_key"
 
 
 def configured_tenants() -> list[TenantKeys] | None:

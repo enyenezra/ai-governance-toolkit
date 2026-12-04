@@ -1,5 +1,7 @@
 import json
+import os
 import re
+import secrets
 import sys
 from typing import ClassVar
 
@@ -8,6 +10,7 @@ import pytest
 from aigovkit import bootstrap
 from aigovkit.bootstrap import targets
 from aigovkit.seed_systems import SAMPLE_SYSTEMS, seed_ai_systems
+from aigovkit.storage import PostgresInventory
 from aigovkit.tenancy import Session, schema_for
 
 IDENTIFIER = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
@@ -189,6 +192,56 @@ def run_bootstrap(monkeypatch, argv):
     return FakePostgresInventory.instances, seeded
 
 
+def test_import_and_seed_audit_rows_record_the_bootstrap_credential(
+    monkeypatch, tmp_path
+):
+    dsn = os.getenv("AIGOVKIT_TEST_DATABASE_URL")
+    if not dsn:
+        pytest.skip("A disposable PostgreSQL database is required.")
+    tenant = f"test-{secrets.token_hex(8)}"
+    source = tmp_path / "inventory.json"
+    source.write_text(
+        json.dumps(
+            [
+                {
+                    "kind": "asset",
+                    "id": "imported-asset",
+                    "name": "Imported asset",
+                    "classification": "internal",
+                }
+            ]
+        )
+    )
+    monkeypatch.setenv("AIGOVKIT_DATABASE_URL", dsn)
+    monkeypatch.setenv(
+        "AIGOVKIT_TENANTS",
+        json.dumps([{"id": tenant, "editor_key": secrets.token_urlsafe(32)}]),
+    )
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "bootstrap",
+            "--tenant",
+            tenant,
+            "--import-json",
+            str(source),
+            "--seed-ai-systems",
+        ],
+    )
+    bootstrap.main()
+
+    events = PostgresInventory(dsn, schema_for(tenant)).audit_events(None, 20)
+    assert len(events) == 7
+    assert {event["credential"] for event in events} == {"bootstrap"}
+    assert {event["actor_id"] for event in events} == {"json-import", "sample-seed"}
+    assert {event["action"] for event in events} == {
+        "inventory.upserted",
+        "ai_system.created",
+        "ai_assessment.created",
+    }
+
+
 def test_bootstrap_targets_default_schema_or_selected_tenant():
     assert targets(None, {}) == [(None, None)]
     assert targets(None, {"acme": "tenant_acme"}) == [("acme", "tenant_acme")]
@@ -212,7 +265,7 @@ def test_json_import_carries_an_audit_actor(monkeypatch, tmp_path):
     )
     (store,), _ = run_bootstrap(monkeypatch, ["--import-json", str(source)])
     assert store.actor == Session(
-        None, "editor", member=bootstrap.IMPORT_MEMBER, credential="api_key"
+        None, "editor", member=bootstrap.IMPORT_MEMBER, credential="bootstrap"
     )
     assert [(record.kind, record.id) for record in store.imported] == [
         ("asset", "imported-asset")
@@ -223,7 +276,7 @@ def test_json_import_carries_an_audit_actor(monkeypatch, tmp_path):
         monkeypatch, ["--tenant", "acme", "--import-json", str(source)]
     )
     assert tenant_store.actor == Session(
-        "acme", "editor", member=bootstrap.IMPORT_MEMBER, credential="api_key"
+        "acme", "editor", member=bootstrap.IMPORT_MEMBER, credential="bootstrap"
     )
 
 
@@ -234,7 +287,7 @@ def test_single_organisation_seed_writes_with_the_sample_actor(monkeypatch):
     assert plain.initialized and plain.actor is None
     assert seed_store.schema is None
     assert seed_store.actor == Session(
-        None, "editor", member="sample-seed", credential="api_key"
+        None, "editor", member="sample-seed", credential="bootstrap"
     )
     assert seeded == [seed_store]
 
@@ -247,7 +300,7 @@ def test_tenant_seed_is_scoped_and_attributed_to_the_selected_tenant(monkeypatch
     assert plain.schema == schema_for("acme")
     assert seed_store.schema == schema_for("acme")
     assert seed_store.actor == Session(
-        "acme", "editor", member="sample-seed", credential="api_key"
+        "acme", "editor", member="sample-seed", credential="bootstrap"
     )
     assert seeded == [seed_store]
 

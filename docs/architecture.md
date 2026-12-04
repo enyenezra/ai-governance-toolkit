@@ -145,7 +145,11 @@ Every route depends on `authenticate`. Readers may list and read; writes require
 an editor credential and a reader key receives 403. In single-organisation mode
 `AIGOVKIT_API_KEY` acts as an editor. Responses under `/v1/` carry
 `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, and the
-workspace pages carry the browser content security policy.
+workspace pages carry the browser content security policy. HTTP request bodies
+are capped at 1 MiB before routing and authentication. An oversized
+`Content-Length` is rejected immediately, and streamed bodies without that
+header are counted as they arrive; both return 413. Bootstrap imports and seeds
+record the `bootstrap` credential rather than claiming an API key was used.
 
 Current limits: `GET /v1/systems` returns the newest 50 records unless a limit
 is supplied. The answers include a geography, but the classifier always reports

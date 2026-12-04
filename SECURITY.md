@@ -23,7 +23,8 @@ Avoid logging request headers and bodies at your proxy.
 Use a dedicated PostgreSQL runtime account with only the required table read
 and write permissions. Use a separate operator connection for initial schema
 creation. Protect backups and restrict access to the API and the database.
-Set request size and rate limits at the proxy for exposed deployments.
+The application rejects request bodies over 1 MiB, but set rate limits at the
+proxy for exposed deployments.
 
 Inventory represents operator declarations. Keep sensitive data contents out
 of the registry. Recommendations have no enforcement effect and need a human

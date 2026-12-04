@@ -8,6 +8,10 @@
   `inventory.upserted` audit event instead of passing through unaudited.
 - Require `--tenant` before seeding sample AI systems when tenants are
   configured, so one bootstrap run cannot fan sample data across every schema.
+- Reject HTTP request bodies over 1 MiB before routing or authentication,
+  including streamed bodies that omit `Content-Length`.
+- Record bootstrap import and seed audit events with the `bootstrap` credential
+  instead of claiming an API key was used.
 - Cap every PDF renderer, including document templates, published policies and
   executive reports, at 25,000 characters or 1,200 lines. Larger documents
   return 422 before ReportLab lays them out; document-template exports also skip

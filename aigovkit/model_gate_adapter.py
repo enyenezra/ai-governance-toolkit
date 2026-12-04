@@ -9,10 +9,10 @@ from starlette.responses import JSONResponse
 from aigovkit.gate_adapter import EnforcedRoutes
 from aigovkit.models import Identifier
 from aigovkit.provider_enforcement import ModelID
+from aigovkit.request_limits import MAX_REQUEST_BYTES
 
 MODEL = TypeAdapter(ModelID)
 PROVIDER = TypeAdapter(Identifier)
-MAX_REQUEST_BYTES = 1024 * 1024
 
 
 def unique_fields(pairs):
