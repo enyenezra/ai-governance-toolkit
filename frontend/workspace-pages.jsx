@@ -694,7 +694,7 @@ export function DocumentsPage() {
           </form>
           <a id="doc-download" className="button-link" hidden>Download Markdown</a>
         </section>
-        <section className="card"><h2>Preview</h2><pre id="doc-preview">Choose a template to begin.</pre></section>
+        <section className="card"><h2>Preview</h2><pre id="doc-preview" tabIndex={0}>Choose a template to begin.</pre></section>
       </div>
     </section>
   );
