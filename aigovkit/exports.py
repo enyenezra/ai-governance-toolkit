@@ -16,7 +16,7 @@ from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
 from aigovkit.api import Store
 from aigovkit.foundation import Actor, database_call
 from aigovkit.models import StrictModel
-from aigovkit.pdf_limits import enforce_pdf_limits
+from aigovkit.pdf_limits import enforce_export_limits, enforce_pdf_limits
 from aigovkit.tenancy import authenticate
 
 router = APIRouter(prefix="/v1", dependencies=[Depends(authenticate)])
@@ -491,6 +491,11 @@ def create_export(
             payload = render_pdf(markdown)
         except ValueError:
             raise HTTPException(422, "Export is too large to render as PDF.") from None
+    else:
+        try:
+            enforce_export_limits(markdown)
+        except ValueError:
+            raise HTTPException(422, "Export is too large.") from None
     # Record that a document was produced without storing the submitted values.
     # Rendering happens first, so a rejected, oversized or failed export leaves
     # no audit row.

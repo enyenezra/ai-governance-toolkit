@@ -129,5 +129,10 @@ Exercise a destination in a pilot before connecting it to production. A
 transport change applies to new batches. Existing batches retain the selected
 transport and can be downloaded for manual recovery if delivery fails.
 
+Each native audit transport applies the same destination check as webhooks:
+the configured host is resolved before delivery and non-public addresses are
+rejected with a permanent `audit_sink_blocked` failure. List approved internal
+collectors in `AIGOVKIT_OUTBOUND_PRIVATE_HOSTS`.
+
 - [OpenTelemetry OTLP specification](https://opentelemetry.io/docs/specs/otlp/)
 - [Splunk HTTP Event Collector setup](https://help.splunk.com/en/splunk-enterprise/get-data-in/collect-http-event-data/set-up-and-use-http-event-collector-in-splunk-web)

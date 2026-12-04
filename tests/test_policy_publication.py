@@ -169,3 +169,8 @@ def test_approved_publication_and_versioned_acknowledgement(monkeypatch):
     oversized = reader.get(f"{detail}/2/export/pdf")
     assert oversized.status_code == 422
     assert oversized.json()["detail"] == "Export is too large to render as PDF."
+    monkeypatch.setattr("aigovkit.policy_outputs.enforce_export_limits", reject)
+    for extension in ("md", "docx"):
+        oversized = reader.get(f"{detail}/2/export/{extension}")
+        assert oversized.status_code == 422
+        assert oversized.json()["detail"] == "Export is too large."

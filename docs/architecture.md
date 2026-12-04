@@ -148,8 +148,10 @@ an editor credential and a reader key receives 403. In single-organisation mode
 workspace pages carry the browser content security policy. HTTP request bodies
 are capped at 1 MiB before routing and authentication. An oversized
 `Content-Length` is rejected immediately, and streamed bodies without that
-header are counted as they arrive; both return 413. Bootstrap imports and seeds
-record the `bootstrap` credential rather than claiming an API key was used.
+header are counted as they arrive; both return 413 with `Connection: close`.
+Bootstrap imports and seeds record the `bootstrap` credential rather than
+claiming an API key was used, and a run without `AIGOVKIT_DATABASE_URL` exits
+with a parser error instead of an unhandled `KeyError`.
 
 Current limits: `GET /v1/systems` returns the newest 50 records unless a limit
 is supplied. The answers include a geography, but the classifier always reports
@@ -162,10 +164,18 @@ editor can move a blocked high-risk system back to review and then approve it.
 PDF exports use ReportLab's built-in Helvetica, which covers Latin-1/WinAnsi but
 has no glyph for characters outside it (for example CJK); those characters are
 not printed and leave blank gaps rather than being removed, so the Markdown
-export preserves them. Every PDF renderer is capped at 25,000 characters or
-1,200 lines of rendered source text, and a larger document is rejected with 422
-before ReportLab lays it out. Document-template exports also skip the
-`export.generated` audit event.
+export preserves them. Every export format — Markdown, PDF, JSON, CSV and
+DOCX — is capped at 25,000 characters or 1,200 lines of rendered source text,
+and a larger document is rejected with 422 before any renderer lays it out.
+Document-template exports also skip the `export.generated` audit event.
+
+Outbound webhook and native audit deliveries resolve the configured host and
+reject non-public addresses (loopback, link-local, private, reserved) before
+opening a client, so a misconfigured destination cannot reach instance metadata
+or internal services. `AIGOVKIT_OUTBOUND_PRIVATE_HOSTS` is a comma-separated
+operator allowlist for approved internal collectors; matching is on the
+lower-cased hostname. An unresolvable host is left to the HTTP client, which
+fails closed without connecting.
 
 ## Connectors and limits
 

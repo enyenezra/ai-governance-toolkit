@@ -16,7 +16,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 from aigovkit.api import Store
 from aigovkit.foundation import Actor, Limit, Offset, database_call
 from aigovkit.models import Identifier
-from aigovkit.pdf_limits import enforce_pdf_limits
+from aigovkit.pdf_limits import enforce_export_limits, enforce_pdf_limits
 from aigovkit.policy_publication import CURRENT_PUBLICATIONS, published_policy
 from aigovkit.policy_review import Version, policy_revision
 from aigovkit.tenancy import authenticate, configured_tenants
@@ -147,6 +147,12 @@ def export(
     actor: Actor,
 ) -> Response:
     lines = text_lines(published_policy(draft_id, version, store, actor))
+    text = "\n".join(lines)
+    if format_name != "pdf":
+        try:
+            enforce_export_limits(text)
+        except ValueError:
+            raise HTTPException(422, "Export is too large.") from None
     output = BytesIO()
     if format_name == "md":
         # Plain code fencing prevents interpreting embedded policy text as HTML or links.
@@ -166,7 +172,7 @@ def export(
         )
     else:
         try:
-            enforce_pdf_limits("\n".join(lines))
+            enforce_pdf_limits(text)
         except ValueError:
             raise HTTPException(422, "Export is too large to render as PDF.") from None
         styles = getSampleStyleSheet()

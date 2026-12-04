@@ -59,4 +59,8 @@ protected application and scope its AIGovKit key to the gateway role.
 Deploy [outbound notification destinations](docs/queued-notifications.md) via
 trusted operator configuration. Use scoped credentials, restrict egress to
 approved receivers, and validate webhook signatures and timestamps at the
-receiver. Use test destinations before enabling production delivery.
+receiver. Use test destinations before enabling production delivery. Before
+connecting, webhook and native audit deliveries resolve the configured host and
+reject loopback, link-local, private and other non-public addresses; list any
+approved internal collector in `AIGOVKIT_OUTBOUND_PRIVATE_HOSTS`. DNS failures
+defer to the HTTP client and fail closed without a connection.

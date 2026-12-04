@@ -37,6 +37,11 @@ redirects. A named editor uses **Outbound preferences** to enable configured
 channels, select events and set a minimum priority. Priorities are routing
 defaults for event types and do not change incident severity. Destinations
 and credentials are supplied by operators and are excluded from API responses.
+Before connecting, a delivery resolves the destination host and permanently
+fails without retry if it is loopback, link-local, private or otherwise not
+public. Add an approved internal receiver, such as an on-premises relay, to the
+comma-separated `AIGOVKIT_OUTBOUND_PRIVATE_HOSTS` allowlist. An unresolvable
+host is attempted by the HTTP client, which fails closed without connecting.
 
 Run the existing `python -m aigovkit.scheduled_jobs` command with a named
 scheduler key. It invokes `POST /v1/notifications/run` once per run and sends

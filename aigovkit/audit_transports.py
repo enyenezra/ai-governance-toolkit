@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 import httpx
 
 from aigovkit.notification_delivery import DeliveryFailure
+from aigovkit.outbound import ensure_public_destination
 
 
 def otlp_payload(batch, batch_key):
@@ -46,6 +47,10 @@ def otlp_payload(batch, batch_key):
 
 
 def deliver_audit(destination, transport, event):
+    try:
+        ensure_public_destination(destination.url)
+    except ValueError:
+        raise DeliveryFailure("audit_sink_blocked", retry=False) from None
     batch = event["batch"]
     if transport == "audit_otlp":
         content = json.dumps(otlp_payload(batch, event["id"]))

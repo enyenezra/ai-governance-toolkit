@@ -56,6 +56,7 @@ class RequestBodyLimitMiddleware:
             status_code=413,
             headers={
                 "Cache-Control": "no-store",
+                "Connection": "close",
                 "X-Content-Type-Options": "nosniff",
             },
         )(scope, receive, send)

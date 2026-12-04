@@ -2,6 +2,15 @@
 
 ## Unreleased security review
 
+- Close oversized-body 413 responses with `Connection: close` so an undrained
+  stream cannot stall a keep-alive connection.
+- Resolve outbound webhook and audit-sink hosts and reject loopback, link-local,
+  private and other non-public addresses before connecting; operators can allow
+  internal collectors through `AIGOVKIT_OUTBOUND_PRIVATE_HOSTS`.
+- Cap Markdown, JSON, CSV and DOCX exports at the same 25,000-character and
+  1,200-line bounds as PDF, returning 422 before rendering or auditing.
+- Fail bootstrap with a parser error when `AIGOVKIT_DATABASE_URL` is unset
+  instead of raising a `KeyError`.
 - Attribute seeded sample systems and assessments to `sample-seed`, mark both
   documents `sample`, and audit every seed write with an in-app outbox event.
 - Attribute JSON inventory imports to `json-import` so each upsert writes an

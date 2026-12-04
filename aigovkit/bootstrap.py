@@ -57,15 +57,16 @@ def main() -> None:
         parser.error(
             "Specify --tenant before seeding sample AI systems in tenant mode."
         )
+    dsn = os.environ.get("AIGOVKIT_DATABASE_URL")
+    if not dsn:
+        parser.error("Set AIGOVKIT_DATABASE_URL before bootstrapping.")
     for tenant_id, schema in targets(args.tenant, scopes):
         import_actor = (
             Session(tenant_id, "editor", member=IMPORT_MEMBER, credential="bootstrap")
             if records is not None
             else None
         )
-        store = PostgresInventory(
-            os.environ["AIGOVKIT_DATABASE_URL"], schema, actor=import_actor
-        )
+        store = PostgresInventory(dsn, schema, actor=import_actor)
         store.initialize()
         if records is not None:
             store.put(records)
@@ -74,7 +75,7 @@ def main() -> None:
             # never attributed to the import actor. Notification rows still
             # follow EVENT_PRIORITIES.
             seed_store = PostgresInventory(
-                os.environ["AIGOVKIT_DATABASE_URL"],
+                dsn,
                 schema,
                 actor=Session(
                     tenant_id, "editor", member=SEED_MEMBER, credential="bootstrap"

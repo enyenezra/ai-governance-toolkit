@@ -21,7 +21,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate
 from aigovkit.api import Store
 from aigovkit.foundation import Actor, Limit, Offset, database_call
 from aigovkit.models import Identifier, StrictModel
-from aigovkit.pdf_limits import enforce_pdf_limits
+from aigovkit.pdf_limits import enforce_export_limits, enforce_pdf_limits
 from aigovkit.policy_review import named_member
 from aigovkit.tenancy import authenticate
 
@@ -283,7 +283,12 @@ def export(
     ]
     stream = io.BytesIO()
     if format_name == "json":
-        stream.write(json.dumps(report).encode())
+        payload = json.dumps(report)
+        try:
+            enforce_export_limits(payload)
+        except ValueError:
+            raise HTTPException(422, "Export is too large.") from None
+        stream.write(payload.encode())
         media = "application/json"
     elif format_name == "csv":
         table = io.StringIO()
@@ -299,7 +304,12 @@ def export(
             )
             for name, item in rows
         )
-        stream.write(table.getvalue().encode())
+        payload = table.getvalue()
+        try:
+            enforce_export_limits(payload)
+        except ValueError:
+            raise HTTPException(422, "Export is too large.") from None
+        stream.write(payload.encode())
         media = "text/csv"
     elif format_name == "pdf":
         pdf_lines = [
@@ -322,6 +332,11 @@ def export(
         )
         media = "application/pdf"
     else:
+        payload = "\n".join(f"{name}: {item}" for name, item in rows)
+        try:
+            enforce_export_limits(payload)
+        except ValueError:
+            raise HTTPException(422, "Export is too large.") from None
         document = Document()
         document.add_heading("AIGovKit executive report", 0)
         for name, item in rows:

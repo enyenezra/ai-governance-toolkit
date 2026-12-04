@@ -290,6 +290,19 @@ def test_oversized_pdf_is_rejected_without_an_audit_row(client, store, monkeypat
     assert store.audits == []
 
 
+def test_oversized_markdown_is_rejected_without_an_audit_row(
+    client, store, monkeypatch
+):
+    def reject(_text):
+        raise ValueError("too large")
+
+    monkeypatch.setattr("aigovkit.exports.enforce_export_limits", reject)
+    response = client.post("/v1/exports/model-card", json={"values": MODEL_CARD})
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Export is too large."
+    assert store.audits == []
+
+
 def test_failed_pdf_render_records_no_audit(client, store, monkeypatch):
     def broken(markdown):
         raise RuntimeError("renderer failed")

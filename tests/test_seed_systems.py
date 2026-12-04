@@ -316,3 +316,16 @@ def test_tenant_mode_requires_a_selected_tenant_before_seeding(monkeypatch, caps
     assert exit_info.value.code == 2
     assert "Specify --tenant before seeding" in capsys.readouterr().err
     assert FakePostgresInventory.instances == []
+
+
+def test_missing_database_url_is_a_clean_parser_error(monkeypatch, capsys):
+    FakePostgresInventory.instances = []
+    monkeypatch.delenv("AIGOVKIT_TENANTS", raising=False)
+    monkeypatch.delenv("AIGOVKIT_DATABASE_URL", raising=False)
+    monkeypatch.setattr(bootstrap, "PostgresInventory", FakePostgresInventory)
+    monkeypatch.setattr(sys, "argv", ["bootstrap", "--seed-ai-systems"])
+    with pytest.raises(SystemExit) as exit_info:
+        bootstrap.main()
+    assert exit_info.value.code == 2
+    assert "Set AIGOVKIT_DATABASE_URL" in capsys.readouterr().err
+    assert FakePostgresInventory.instances == []

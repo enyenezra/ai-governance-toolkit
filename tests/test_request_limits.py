@@ -49,6 +49,7 @@ def test_api_rejects_an_oversized_body_before_authentication():
             "detail": f"Request body exceeds the {MAX_REQUEST_BYTES}-byte limit."
         }
         assert response.headers["cache-control"] == "no-store"
+        assert response.headers["connection"] == "close"
         assert response.headers["x-content-type-options"] == "nosniff"
 
 

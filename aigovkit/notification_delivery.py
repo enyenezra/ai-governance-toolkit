@@ -15,6 +15,7 @@ import httpx
 from pydantic import Field, SecretStr, StringConstraints, TypeAdapter, ValidationError
 
 from aigovkit.models import Identifier, StrictModel
+from aigovkit.outbound import ensure_public_destination
 
 Secret = Annotated[SecretStr, Field(min_length=32)]
 Mailbox = Annotated[
@@ -140,6 +141,10 @@ def signed_headers(
 
 
 def deliver_webhook(destination: Webhook, event: dict) -> None:
+    try:
+        ensure_public_destination(destination.url)
+    except ValueError:
+        raise DeliveryFailure("webhook_blocked", retry=False) from None
     body = json.dumps(event, sort_keys=True, separators=(",", ":")).encode()
     headers = signed_headers(destination, body, event["id"], str(int(time.time())))
     try:
