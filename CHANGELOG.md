@@ -8,8 +8,10 @@
   `inventory.upserted` audit event instead of passing through unaudited.
 - Require `--tenant` before seeding sample AI systems when tenants are
   configured, so one bootstrap run cannot fan sample data across every schema.
-- Cap PDF exports at 25,000 characters or 1,200 lines and return 422 before
-  auditing when the generated document is larger.
+- Cap every PDF renderer, including document templates, published policies and
+  executive reports, at 25,000 characters or 1,200 lines. Larger documents
+  return 422 before ReportLab lays them out; document-template exports also skip
+  their audit event.
 - Render Markdown bold, italic and horizontal rules in PDF exports, keep
   submitted entities as literal text, and set the PDF title metadata.
 - Document the export aliases' method and schema behaviour, the PDF size cap and

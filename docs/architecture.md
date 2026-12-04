@@ -158,9 +158,10 @@ editor can move a blocked high-risk system back to review and then approve it.
 PDF exports use ReportLab's built-in Helvetica, which covers Latin-1/WinAnsi but
 has no glyph for characters outside it (for example CJK); those characters are
 not printed and leave blank gaps rather than being removed, so the Markdown
-export preserves them. Rendering is capped at 25,000 characters or 1,200 lines
-of generated Markdown, and a larger document is rejected with 422 before the
-`export.generated` audit event is written.
+export preserves them. Every PDF renderer is capped at 25,000 characters or
+1,200 lines of rendered source text, and a larger document is rejected with 422
+before ReportLab lays it out. Document-template exports also skip the
+`export.generated` audit event.
 
 ## Connectors and limits
 

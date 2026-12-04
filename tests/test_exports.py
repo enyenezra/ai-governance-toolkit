@@ -8,13 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from aigovkit.api import get_inventory
-from aigovkit.exports import (
-    PDF_MAX_CHARS,
-    PDF_MAX_LINES,
-    _pdf_elements,
-    _pdf_text,
-    render_pdf,
-)
+from aigovkit.exports import _pdf_elements, _pdf_text, render_pdf
+from aigovkit.pdf_limits import PDF_MAX_CHARS, PDF_MAX_LINES
 from main import app
 
 MODEL_CARD = {

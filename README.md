@@ -82,8 +82,9 @@ assessments are marked `"sample": true`, attributed with
 identity. When tenants are configured the flag requires `--tenant`; one run
 cannot seed every tenant schema.
 
-PDF downloads are capped at 25,000 characters or 1,200 lines of generated
-Markdown, and a larger export returns 422 before any audit event is written.
+PDF downloads are capped at 25,000 characters or 1,200 lines of rendered source
+text, and a larger document returns 422 before ReportLab lays it out. Document
+template exports also skip their `export.generated` audit event.
 PDFs use ReportLab's built-in Helvetica, which covers Latin-1/WinAnsi;
 characters outside it (for example CJK) have no printable glyph and appear as
 blank gaps rather than being rejected, so use the Markdown export when the text

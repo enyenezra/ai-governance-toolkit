@@ -21,6 +21,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate
 from aigovkit.api import Store
 from aigovkit.foundation import Actor, Limit, Offset, database_call
 from aigovkit.models import Identifier, StrictModel
+from aigovkit.pdf_limits import enforce_pdf_limits
 from aigovkit.policy_review import named_member
 from aigovkit.tenancy import authenticate
 
@@ -301,13 +302,21 @@ def export(
         stream.write(table.getvalue().encode())
         media = "text/csv"
     elif format_name == "pdf":
+        pdf_lines = [
+            "AIGovKit executive report",
+            *(f"{name}: {item}" for name, item in rows),
+        ]
+        try:
+            enforce_pdf_limits("\n".join(pdf_lines))
+        except ValueError:
+            raise HTTPException(422, "Export is too large to render as PDF.") from None
         styles = getSampleStyleSheet()
         SimpleDocTemplate(stream).build(
             [
-                Paragraph("AIGovKit executive report", styles["Title"]),
+                Paragraph(escape(pdf_lines[0]), styles["Title"]),
                 *(
-                    Paragraph(escape(f"{name}: {item}"), styles["BodyText"])
-                    for name, item in rows
+                    Paragraph(escape(line), styles["BodyText"])
+                    for line in pdf_lines[1:]
                 ),
             ]
         )

@@ -89,6 +89,14 @@ def test_reporting_learning_and_audit_export(monkeypatch):
     for fmt, signature in [("csv", b"Metric,Value"), ("pdf", b"%PDF"), ("docx", b"PK")]:
         result = editor.get(f"{export}/{fmt}")
         assert result.content.startswith(signature)
+
+    def reject(_text):
+        raise ValueError("too large")
+
+    monkeypatch.setattr("aigovkit.board_reporting.enforce_pdf_limits", reject)
+    oversized = editor.get(f"{export}/pdf")
+    assert oversized.status_code == 422
+    assert oversized.json()["detail"] == "Export is too large to render as PDF."
     assert editor.put(board + "/schedule", json={"enabled": True}).status_code == 200
     assert scheduler.post(board + "/run").json()["created"]
     assert not scheduler.post(board + "/run").json()["created"]

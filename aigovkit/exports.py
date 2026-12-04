@@ -16,6 +16,7 @@ from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
 from aigovkit.api import Store
 from aigovkit.foundation import Actor, database_call
 from aigovkit.models import StrictModel
+from aigovkit.pdf_limits import enforce_pdf_limits
 from aigovkit.tenancy import authenticate
 
 router = APIRouter(prefix="/v1", dependencies=[Depends(authenticate)])
@@ -387,10 +388,8 @@ PDF_STYLES = getSampleStyleSheet()
 PDF_SPACER = 8
 PDF_BULLET = "\u2022"
 PDF_RULE = "---"
-# ReportLab lays out every paragraph eagerly, so the size cap bounds rendering
-# time and memory for a document the user cannot see the size of beforehand.
-PDF_MAX_CHARS = 25_000
-PDF_MAX_LINES = 1_200
+# ReportLab lays out every paragraph eagerly, so the shared size cap bounds
+# rendering time and memory for a document the user cannot size beforehand.
 BOLD_MARKER = re.compile(r"\*\*([^*]+)\*\*")
 STAR_ITALIC = re.compile(r"(?<!\*)\*([^*\s](?:[^*]*[^*\s])?)\*(?!\*)")
 UNDERSCORE_ITALIC = re.compile(r"(?<!\w)_([^_\s](?:[^_]*[^_\s])?)_(?!\w)")
@@ -446,10 +445,7 @@ def _pdf_elements(markdown: str) -> list[object]:
 
 def render_pdf(markdown: str) -> bytes:
     """Render generated Markdown to PDF bytes with the toolkit's default styles."""
-    if len(markdown) > PDF_MAX_CHARS:
-        raise ValueError(f"PDF export exceeds the {PDF_MAX_CHARS}-character limit.")
-    if len(markdown.splitlines()) > PDF_MAX_LINES:
-        raise ValueError(f"PDF export exceeds the {PDF_MAX_LINES}-line limit.")
+    enforce_pdf_limits(markdown)
     output = BytesIO()
     SimpleDocTemplate(output, title="AI Governance Toolkit export").build(
         _pdf_elements(markdown)

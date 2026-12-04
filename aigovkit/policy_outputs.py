@@ -16,6 +16,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 from aigovkit.api import Store
 from aigovkit.foundation import Actor, Limit, Offset, database_call
 from aigovkit.models import Identifier
+from aigovkit.pdf_limits import enforce_pdf_limits
 from aigovkit.policy_publication import CURRENT_PUBLICATIONS, published_policy
 from aigovkit.policy_review import Version, policy_revision
 from aigovkit.tenancy import authenticate, configured_tenants
@@ -164,6 +165,10 @@ def export(
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         )
     else:
+        try:
+            enforce_pdf_limits("\n".join(lines))
+        except ValueError:
+            raise HTTPException(422, "Export is too large to render as PDF.") from None
         styles = getSampleStyleSheet()
         elements = [Paragraph(escape(lines[0]), styles["Title"])]
         for line in lines[1:]:
