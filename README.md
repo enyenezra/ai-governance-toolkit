@@ -50,6 +50,11 @@ status changes are not role-separated: the same editor can return a blocked
 high-risk system to review and then approve it. Readers can view the register but
 cannot write.
 
+The intake is a three-step wizard for use-case, data/exposure and register
+details. The register adds a kind filter plus vendor/model and sensitivity
+columns, and displays the unacceptable tier as "Critical" while keeping the API
+value `unacceptable`. Document generation offers Markdown or PDF.
+
 The register lists the newest 50 systems by default. Geography is captured, but
 the classifier always reports an EU AI Act tier. Assessment creation has no
 idempotency key, so a repeated request adds a second record. Assessment free
@@ -67,7 +72,22 @@ The new endpoints are `GET /v1/framework-library`,
 `GET /v1/systems/{id}/assessment`, `PATCH /v1/systems/{id}`,
 `GET /v1/export-templates` and `POST /v1/exports/{template_id}`. See
 [the architecture](docs/architecture.md#eu-ai-act-assessment-layer) for the
-ruleset, data model and access rules.
+ruleset, data model and access rules. Exports default to Markdown; pass
+`"format": "pdf"` in the request body to download the same document as a PDF.
+`/frameworks`, `/inventory`, `/assess` and `/templates` redirect to the matching
+workspace tab. Run `python -m aigovkit.bootstrap --seed-ai-systems` to add three
+sample systems (minimal, limited and high) to the register. Seeded systems and
+assessments are marked `"sample": true`, attributed with
+`"created_by": "sample-seed"`, and the seed writes audit events as that
+identity. When tenants are configured the flag requires `--tenant`; one run
+cannot seed every tenant schema.
+
+PDF downloads are capped at 25,000 characters or 1,200 lines of generated
+Markdown, and a larger export returns 422 before any audit event is written.
+PDFs use ReportLab's built-in Helvetica, which covers Latin-1/WinAnsi;
+characters outside it (for example CJK) have no printable glyph and appear as
+blank gaps rather than being rejected, so use the Markdown export when the text
+must survive intact.
 
 ## Run a local demo
 
@@ -237,6 +257,8 @@ configuration. `AIGOVKIT_API_KEY` is used only when tenant mode is absent.
 
 To load example inventory in tenant mode, use
 `python -m aigovkit.bootstrap --tenant YOUR_TENANT --import-json examples/department-inventory.json`.
+Seeding sample AI systems in tenant mode also requires `--tenant`; those rows are
+marked `"sample": true` and attributed to `sample-seed`.
 Existing single-organisation data stays in its legacy schema. Moving it into
 a tenant schema requires an operator-managed migration. See
 [deployment boundaries](SECURITY.md).

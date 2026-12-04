@@ -116,9 +116,30 @@ view.
 `aigovkit/exports.py` provides `GET /v1/export-templates` and
 `POST /v1/exports/{template_id}` for an acceptable-use policy, vendor
 questionnaire and model card. Export rejects unknown or missing required fields,
-escapes markup and returns Markdown with a suggested filename. It records
-`export.generated` against the template and does not store the submitted
-values.
+escapes markup and returns Markdown with a suggested filename. The optional
+`format` field is `markdown` by default or `pdf`; the PDF is rendered with
+ReportLab from the same Markdown and returned as an attachment named after the
+Markdown file, with `X-Content-Type-Options: nosniff`. Both formats record one
+`export.generated` event against the template and never store the submitted
+values; a rejected or failed render records nothing.
+
+The workspace shell is served at `/workspace`. `GET /frameworks`, `/inventory`,
+`/assess` and `/templates` are 307 redirects to the matching workspace tab
+(`#framework-library`, `#systems`, `#assess-ai`, `#documents`) and are excluded
+from the OpenAPI schema; only GET is served, so a write method returns 405.
+
+`aigovkit/seed_systems.py` holds three sample use cases for demos: an internal
+code helper (minimal), a customer support assistant (limited) and a CV screening
+assistant (high). Each pair is classified by `assess_use_case` at seed time and
+written with fixed identifiers and the same document shape and audit actions as
+the register API. Every seeded document also carries `sample: true` and
+`created_by: "sample-seed"`, and the seeder runs with that actor, so each pair
+produces attributable audit events. Seeding runs only for
+`python -m aigovkit.bootstrap --seed-ai-systems`, is executed per selected
+schema, skips a pair whose system or assessment already exists and prints the
+number of systems inserted. When tenants are configured the flag requires
+`--tenant`: an unqualified run fails instead of spreading sample data across
+every tenant schema.
 
 Every route depends on `authenticate`. Readers may list and read; writes require
 an editor credential and a reader key receives 403. In single-organisation mode
@@ -134,6 +155,12 @@ assessment; the workspace form resets after a successful save. Assessment free
 text may contain personal or sensitive data and has no automated retention or
 redaction policy. Status changes are audited but not role-separated: the same
 editor can move a blocked high-risk system back to review and then approve it.
+PDF exports use ReportLab's built-in Helvetica, which covers Latin-1/WinAnsi but
+has no glyph for characters outside it (for example CJK); those characters are
+not printed and leave blank gaps rather than being removed, so the Markdown
+export preserves them. Rendering is capped at 25,000 characters or 1,200 lines
+of generated Markdown, and a larger document is rejected with 422 before the
+`export.generated` audit event is written.
 
 ## Connectors and limits
 

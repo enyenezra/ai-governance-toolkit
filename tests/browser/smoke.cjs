@@ -100,20 +100,26 @@ async function main() {
     await page.getByRole("link", { name: "AI use-case classifier" }).click();
     await page.getByRole("heading", { name: "AI use-case risk classifier" }).waitFor();
     const aiForm = page.locator("#ai-assessment-form");
+    // Step 1: use case
     await aiForm.getByLabel("System name").fill(systemName);
     await aiForm.getByLabel("System kind").selectOption("use_case");
     await aiForm.getByLabel("Domain").selectOption("customer_support");
     await aiForm.getByLabel("What the system does").fill("Drafts support replies for a human agent to approve.");
     await aiForm.getByLabel("Decision autonomy").selectOption("advisory");
     await aiForm.getByLabel("Human oversight").selectOption("full_review");
+    await page.locator("#ai-assessment-next").click();
+    // Step 2: data and exposure
+    await aiForm.getByLabel("None of these").waitFor();
     await aiForm.getByLabel("None of these").check();
     await aiForm.getByLabel("Affected people").selectOption("consumers");
     await aiForm.getByLabel("Reach").selectOption("pilot");
     await aiForm.getByLabel("Jurisdiction").selectOption("uk");
+    await page.locator("#ai-assessment-next").click();
+    // Step 3: register
     await aiForm.getByLabel("Owner").fill("Browser smoke owner");
     await aiForm.getByLabel("Department", { exact: true }).fill("Browser smoke department");
     await aiForm.getByLabel("Description").fill("Low-risk assistant that drafts support replies.");
-    await aiForm.getByRole("button", { name: "Run assessment" }).click();
+    await aiForm.getByRole("button", { name: "Submit", exact: true }).click();
     await page.getByText("Assessment saved to the AI system register.").waitFor();
     const aiResult = page.locator("#ai-assessment-result");
     await aiResult.getByRole("heading", { name: systemName }).waitFor();

@@ -38,6 +38,33 @@ def test_workspace_assets():
         assert "script-src 'self'" in csp
 
 
+def test_workspace_route_aliases_redirect_to_hash_routes():
+    client = TestClient(app)
+    aliases = {
+        "/frameworks": "/workspace#framework-library",
+        "/inventory": "/workspace#systems",
+        "/assess": "/workspace#assess-ai",
+        "/templates": "/workspace#documents",
+    }
+    for path, target in aliases.items():
+        response = client.get(path, follow_redirects=False)
+        assert response.status_code == 307, path
+        assert response.headers["location"] == target, path
+    workspace = client.get("/workspace")
+    assert workspace.status_code == 200
+    assert "default-src 'self'" in workspace.headers["Content-Security-Policy"]
+
+
+def test_workspace_route_aliases_reject_writes_and_stay_out_of_the_schema():
+    client = TestClient(app)
+    paths = client.get("/openapi.json").json()["paths"]
+    for path in ("/frameworks", "/inventory", "/assess", "/templates"):
+        response = client.post(path, follow_redirects=False)
+        assert response.status_code == 405, path
+        assert response.headers["allow"] == "GET", path
+        assert path not in paths, path
+
+
 def test_invalid_explicit_tenant_config_does_not_fall_back(monkeypatch):
     key = secrets.token_urlsafe(32)
     monkeypatch.setenv("AIGOVKIT_API_KEY", key)

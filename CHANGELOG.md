@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased security review
+
+- Attribute seeded sample systems and assessments to `sample-seed`, mark both
+  documents `sample`, and audit every seed write with an in-app outbox event.
+- Require `--tenant` before seeding sample AI systems when tenants are
+  configured, so one bootstrap run cannot fan sample data across every schema.
+- Cap PDF exports at 25,000 characters or 1,200 lines and return 422 before
+  auditing when the generated document is larger.
+- Render Markdown bold, italic and horizontal rules in PDF exports, keep
+  submitted entities as literal text, and set the PDF title metadata.
+- Document the export aliases' method and schema behaviour, the PDF size cap and
+  that WinAnsi-unsupported glyphs render invisibly rather than being dropped.
+
 ## Unreleased AI Act assessment layer
 
 - Add a deterministic EU AI Act and NIST-aligned use-case classifier with a
@@ -17,8 +30,22 @@
   actions so those audit classes are delivered with the rest.
 - Add Markdown exports for an acceptable-use policy, vendor questionnaire and
   model card.
+- Add PDF exports: `POST /v1/exports/{template_id}` accepts
+  `format: "markdown" | "pdf"`, renders the generated Markdown with ReportLab
+  and returns an attachment with `nosniff`; both formats record one
+  `export.generated` audit event and no submitted values.
+- Add short workspace aliases (`/frameworks`, `/inventory`, `/assess`,
+  `/templates`) that 307-redirect to the matching workspace tab.
+- Add an opt-in `--seed-ai-systems` bootstrap flag that inserts three sample AI
+  systems spanning the minimal, limited and high tiers, skips existing
+  documents and prints the inserted count.
 - Add workspace pages for the classifier, system register, framework library
   and document generator.
+- Turn the use-case intake into a three-step wizard with per-step validation.
+  The register adds a kind filter plus vendor/model and sensitivity columns and
+  shows the unacceptable tier as "Critical".
+- Add a Markdown/PDF format selector to the document generator and run the
+  stub-API workspace harness in CI.
 - Save the system and its assessment in one transaction, record system,
   assessment and export actions in the audit log, and keep governance API
   responses out of caches and content sniffing.

@@ -24,6 +24,48 @@ export function initializeWorkspace() {
     return credentialType === "oidc" ? { Authorization: "Bearer " + secret } : { "X-API-Key": secret };
   }
 
+  // One renderer for every error shape the API returns: FastAPI validation lists,
+  // export 422 objects ({message, missing|unknown}), plain strings and unknown payloads.
+  function errorDetail(detail) {
+    if (detail === undefined || detail === null) return "";
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail)) {
+      return detail.map((entry) => {
+        if (!entry || typeof entry !== "object") return String(entry);
+        const location = Array.isArray(entry.loc) ? entry.loc.slice(1).join(".") : "";
+        const message = entry.msg ?? JSON.stringify(entry);
+        return location ? location + " · " + message : String(message);
+      }).join("; ");
+    }
+    if (typeof detail === "object") {
+      const parts = [];
+      if (typeof detail.message === "string" && detail.message) parts.push(detail.message);
+      for (const key of ["missing", "unknown"]) {
+        const value = detail[key];
+        if (Array.isArray(value) && value.length) parts.push(key + ": " + value.join(", "));
+        else if (typeof value === "string" && value) parts.push(key + ": " + value);
+      }
+      if (parts.length) return parts.join(" ");
+      const keys = Object.keys(detail);
+      return keys.length ? JSON.stringify(detail) : "";
+    }
+    return String(detail);
+  }
+
+  function responseError(response, value) {
+    const error = new Error(errorDetail(value?.detail) || "Request failed.");
+    error.status = response.status;
+    return error;
+  }
+
+  async function readJson(response) {
+    try {
+      return await response.json();
+    } catch {
+      return undefined;
+    }
+  }
+
   async function request(path, method = "GET", data) {
     const response = await fetch("/v1" + path, {
       method,
@@ -34,16 +76,46 @@ export function initializeWorkspace() {
       },
       body: data === undefined ? undefined : JSON.stringify(data),
     });
-    const value = await response.json();
-    if (!response.ok) {
-      const errors = Array.isArray(value.detail)
-        ? value.detail.map((entry) => entry.loc.slice(1).join(".") + " · " + entry.msg).join("; ")
-        : value.detail;
-      const error = new Error(errors || "Request failed.");
-      error.status = response.status;
-      throw error;
-    }
+    const value = await readJson(response);
+    if (!response.ok) throw responseError(response, value);
     return value;
+  }
+
+  async function requestBlob(path, method = "GET", data) {
+    const response = await fetch("/v1" + path, {
+      method,
+      cache: "no-store",
+      headers: {
+        ...authHeaders(),
+        "Content-Type": "application/json",
+      },
+      body: data === undefined ? undefined : JSON.stringify(data),
+    });
+    if (!response.ok) throw responseError(response, await readJson(response));
+    return { blob: await response.blob(), response };
+  }
+
+  // RFC 5987 wins over the legacy filename parameter; path components and unsafe
+  // separators never reach the download attribute.
+  function attachmentFilename(response, fallback) {
+    const header = response.headers.get("Content-Disposition") || "";
+    const extended = /filename\*\s*=\s*([^;]+)/i.exec(header);
+    const plain = /filename\s*=\s*("([^"]*)"|[^;]+)/i.exec(header);
+    let raw = "";
+    if (extended) {
+      const value = extended[1].trim().replace(/^"(.*)"$/, "$1");
+      const parts = /^[^']*'[^']*'(.*)$/.exec(value);
+      const payload = parts ? parts[1] : value;
+      try {
+        raw = decodeURIComponent(payload);
+      } catch {
+        raw = payload;
+      }
+    } else if (plain) {
+      raw = (plain[2] ?? plain[1]).trim();
+    }
+    const base = raw.trim().replace(/^"(.*)"$/, "$1").split(/[\\/]/).pop().trim();
+    return base || fallback;
   }
 
   function onSubmit(id, action) {
@@ -296,14 +368,27 @@ export function initializeWorkspace() {
   }
 
   const TIER_LABELS = {
-    unacceptable: "Unacceptable",
+    unacceptable: "Critical",
     high: "High",
     limited: "Limited",
     minimal: "Minimal",
   };
 
+  const SENSITIVITY_LABELS = {
+    pii_phi: "PII / PHI",
+    confidential: "Confidential",
+    internal: "Internal",
+    public: "Public",
+  };
+
+  function sensitivityLabel(value) {
+    return SENSITIVITY_LABELS[value] ?? "—";
+  }
+
   function badge(tier) {
-    return node("span", TIER_LABELS[tier] ?? tier, "badge tier-" + (tier || "minimal"));
+    const element = node("span", TIER_LABELS[tier] ?? tier, "badge tier-" + (tier || "minimal"));
+    if (tier === "unacceptable") element.title = "EU AI Act unacceptable tier";
+    return element;
   }
 
   function domTable(columns, rows) {
@@ -402,7 +487,7 @@ export function initializeWorkspace() {
     form.append(statusLabel, justificationLabel, expected, submit);
     if (approvalUnavailable) {
       form.append(node("p",
-        "Approval is not offered while this system is blocked or rated unacceptable. Reassess the use case before approving it.",
+        "Approval is not offered while this system is blocked or rated Critical (unacceptable). Reassess the use case before approving it.",
         "hint"));
     }
 
@@ -450,9 +535,9 @@ export function initializeWorkspace() {
   function renderSystemDetail(system, assessment) {
     const result = assessment.result;
     byId("system-detail").replaceChildren(
-      node("h3", system.name),
+      node("h3", system.name + (system.sample ? " · sample" : "")),
       tierSummary(system.risk_tier, system.risk_score, system.status),
-      node("p", `${system.owner} · ${system.department} · ${system.kind.replaceAll("_", " ")} · data: ${system.data_sensitivity.replaceAll("_", " ")}`),
+      node("p", `${system.owner} · ${system.department} · ${system.kind.replaceAll("_", " ")} · data: ${sensitivityLabel(system.data_sensitivity)}`),
       ...(system.vendor_model ? [node("p", "Vendor / model: " + system.vendor_model)] : []),
       ...(system.description ? [node("p", system.description)] : []),
       ...(session.role === "editor" ? [statusForm(system, assessment)] : []),
@@ -549,7 +634,7 @@ export function initializeWorkspace() {
     ]);
     byId("system-metrics").replaceChildren(
       metricCard("Registered systems", summary.total),
-      metricCard("High or unacceptable", summary.high_or_unacceptable),
+      metricCard("Critical or high", summary.high_or_unacceptable),
       metricCard("Approved", summary.by_status.approved ?? 0),
       metricCard("Average score", summary.average_risk_score),
     );
@@ -559,14 +644,16 @@ export function initializeWorkspace() {
       return;
     }
     target.replaceChildren(domTable(
-      ["System", "Department", "Tier", "Score", "Status", "Owner"],
+      ["System", "Department", "Vendor / model", "Sensitivity", "Tier", "Score", "Status", "Owner"],
       body.systems.map((system) => {
-        const open = node("button", system.name, "secondary");
+        const open = node("button", system.name + (system.sample ? " (sample)" : ""), "secondary");
         open.type = "button";
         open.addEventListener("click", () => runPolicyAction(() => openSystem(system.id)));
         return [
           open,
           system.department,
+          system.vendor_model || "—",
+          sensitivityLabel(system.data_sensitivity),
           badge(system.risk_tier),
           system.risk_score,
           system.status.replaceAll("_", " "),
@@ -588,11 +675,21 @@ export function initializeWorkspace() {
     renderDocumentFields();
   }
 
+  function documentFormat() {
+    return byId("document-form").elements.namedItem("format")?.value === "pdf" ? "pdf" : "markdown";
+  }
+
+  function syncDocumentFormat() {
+    byId("doc-generate").textContent = documentFormat() === "pdf" ? "Generate PDF" : "Generate Markdown";
+  }
+
   function resetDocumentOutput() {
     const link = byId("doc-download");
     if (link.href.startsWith("blob:")) URL.revokeObjectURL(link.href);
     link.removeAttribute("href");
+    link.removeAttribute("download");
     link.hidden = true;
+    link.textContent = documentFormat() === "pdf" ? "Download PDF" : "Download Markdown";
     byId("doc-preview").textContent = "Choose a template to begin.";
   }
 
@@ -1205,21 +1302,44 @@ export function initializeWorkspace() {
   onSubmit("framework-filter", loadFrameworks);
   onSubmit("system-filter", loadSystems);
   onSubmit("document-form", async (data) => {
+    const format = data.format === "pdf" ? "pdf" : "markdown";
     const values = Object.fromEntries(Object.entries(data).filter(
-      ([key, value]) => key !== "template_id" && String(value).trim() !== "",
+      ([key, value]) => key !== "template_id" && key !== "format" && String(value).trim() !== "",
     ));
-    const body = await request(
-      `/exports/${encodeURIComponent(byId("doc-template").value)}`, "POST", { values },
-    );
-    byId("doc-preview").textContent = body.markdown;
+    const path = `/exports/${encodeURIComponent(byId("doc-template").value)}`;
     const link = byId("doc-download");
-    if (link.href.startsWith("blob:")) URL.revokeObjectURL(link.href);
+    // Replace the previous download only once the new export succeeded.
+    const releaseDownload = () => {
+      if (link.href.startsWith("blob:")) URL.revokeObjectURL(link.href);
+      link.removeAttribute("href");
+      link.removeAttribute("download");
+      link.hidden = true;
+    };
+    if (format === "pdf") {
+      const { blob, response } = await requestBlob(path, "POST", { values, format });
+      releaseDownload();
+      link.href = URL.createObjectURL(blob);
+      link.download = attachmentFilename(response, "governance-document.pdf");
+      link.textContent = "Download PDF";
+      link.hidden = false;
+      byId("doc-preview").textContent = "PDF generated. Use the download link.";
+      showNotice("PDF generated.");
+      return;
+    }
+    const body = await request(path, "POST", { values, format });
+    releaseDownload();
+    byId("doc-preview").textContent = body.markdown;
     link.href = URL.createObjectURL(new Blob([body.markdown], { type: "text/markdown" }));
     link.download = body.filename;
+    link.textContent = "Download Markdown";
     link.hidden = false;
     showNotice("Markdown generated.");
   });
   byId("doc-template").addEventListener("change", () => runPolicyAction(renderDocumentFields));
+  byId("doc-format").addEventListener("change", () => {
+    syncDocumentFormat();
+    resetDocumentOutput();
+  });
 
   const aiForm = byId("ai-assessment-form");
   const vendorToggle = aiForm.elements.namedItem("vendor_involved");
@@ -1241,11 +1361,62 @@ export function initializeWorkspace() {
     });
   }
 
+  const aiSteps = [...aiForm.querySelectorAll("fieldset[data-step]")];
+  const aiProgress = byId("ai-assessment-progress");
+  const aiBack = byId("ai-assessment-back");
+  const aiNext = byId("ai-assessment-next");
+  const aiSubmit = byId("ai-assessment-submit");
+  const lastAiStep = aiSteps.length - 1;
+  let aiStep = 0;
+
+  function showAiStep(index) {
+    aiStep = Math.min(Math.max(index, 0), lastAiStep);
+    aiSteps.forEach((step, position) => {
+      step.hidden = position !== aiStep;
+    });
+    [...aiProgress.children].forEach((item, position) => {
+      if (position === aiStep) item.setAttribute("aria-current", "step");
+      else item.removeAttribute("aria-current");
+    });
+    aiBack.hidden = aiStep === 0;
+    aiNext.hidden = aiStep === lastAiStep;
+    aiSubmit.hidden = aiStep !== lastAiStep;
+    const [first] = [...aiSteps[aiStep].querySelectorAll("input, select, textarea")]
+      .filter((control) => !control.disabled);
+    first?.focus();
+  }
+
+  // Validate only the visible step; hidden steps keep the values accepted by Next.
+  function aiStepIsValid() {
+    const invalid = [...aiSteps[aiStep].querySelectorAll("[required]")]
+      .find((control) => !control.disabled && !control.checkValidity());
+    if (!invalid) return true;
+    invalid.reportValidity();
+    return false;
+  }
+
+  function advanceAiStep() {
+    if (aiStepIsValid()) showAiStep(aiStep + 1);
+  }
+
+  aiNext.addEventListener("click", advanceAiStep);
+  aiBack.addEventListener("click", () => showAiStep(aiStep - 1));
+  aiForm.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || aiStep === lastAiStep) return;
+    if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLButtonElement) return;
+    event.preventDefault();
+    advanceAiStep();
+  });
+  showAiStep(0);
+
   aiForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (aiStep !== lastAiStep) {
+      advanceAiStep();
+      return;
+    }
     const form = event.currentTarget;
-    const button = form.querySelector("button");
-    button.disabled = true;
+    aiSubmit.disabled = true;
     showNotice();
     try {
       const data = Object.fromEntries(new FormData(form));
@@ -1281,10 +1452,11 @@ export function initializeWorkspace() {
       showNotice("Assessment saved to the AI system register.");
       form.reset();
       syncVendorRetention();
+      showAiStep(0);
     } catch (error) {
       showNotice(error.message);
     } finally {
-      button.disabled = false;
+      aiSubmit.disabled = false;
     }
   });
 

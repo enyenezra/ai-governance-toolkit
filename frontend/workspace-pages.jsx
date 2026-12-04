@@ -467,102 +467,119 @@ export function AssessAiPage() {
         <section className="card" data-write="">
           <h2>Describe the use case</h2>
           <form id="ai-assessment-form">
-            <label>System name <input name="system_name" required maxLength="120" /></label>
-            <div className="row">
-              <label>System kind <select name="system_kind">
-                <option value="use_case">Use case</option>
-                <option value="internal_model">Internal model</option>
-                <option value="third_party_saas">Third-party SaaS</option>
-              </select></label>
-              <label>Domain <select name="domain">
-                <option value="hr">Employment and HR</option>
-                <option value="education">Education</option>
-                <option value="credit_lending">Credit and lending</option>
-                <option value="essential_services">Essential services</option>
-                <option value="law_enforcement_migration">Law enforcement or migration</option>
-                <option value="justice">Justice and democracy</option>
-                <option value="healthcare">Healthcare</option>
-                <option value="customer_support">Customer support</option>
-                <option value="marketing_content">Marketing and content</option>
-                <option value="software_engineering">Software engineering</option>
-                <option value="other">Other</option>
-              </select></label>
-            </div>
-            <label>What the system does <input name="domain_detail" maxLength="500" placeholder="Summarise the decision or task and who is affected" /></label>
-            <div className="row">
-              <label>Decision autonomy <select name="autonomy">
-                <option value="advisory">Advisory only</option>
-                <option value="semi_automated">Semi-automated</option>
-                <option value="fully_automated">Fully automated</option>
-              </select></label>
-              <label>Human oversight <select name="oversight">
-                <option value="full_review">Full review of every output</option>
-                <option value="sampling_review">Sampling review</option>
-                <option value="post_hoc_review">Review after the fact</option>
-                <option value="none">None</option>
-              </select></label>
-            </div>
-            <fieldset className="check-grid">
-              <legend>Data types processed</legend>
-              <label><input type="checkbox" name="data_types" value="pii" /> Personal data</label>
-              <label><input type="checkbox" name="data_types" value="phi" /> Health data</label>
-              <label><input type="checkbox" name="data_types" value="financial" /> Financial data</label>
-              <label><input type="checkbox" name="data_types" value="biometric" /> Biometric data</label>
-              <label><input type="checkbox" name="data_types" value="children" /> Children's data</label>
-              <label><input type="checkbox" name="data_types" value="confidential_ip" /> Confidential IP</label>
-              <label><input type="checkbox" name="data_types" value="none" /> None of these</label>
+            <ol id="ai-assessment-progress" className="wizard-progress" aria-label="Assessment progress">
+              <li>1. Use case</li>
+              <li>2. Data and exposure</li>
+              <li>3. Register</li>
+            </ol>
+            <fieldset className="wizard-step" data-step="1">
+              <legend>Use case</legend>
+              <label>System name <input name="system_name" required maxLength="120" /></label>
+              <div className="row">
+                <label>System kind <select name="system_kind">
+                  <option value="use_case">Use case</option>
+                  <option value="internal_model">Internal model</option>
+                  <option value="third_party_saas">Third-party SaaS</option>
+                </select></label>
+                <label>Domain <select name="domain">
+                  <option value="hr">Employment and HR</option>
+                  <option value="education">Education</option>
+                  <option value="credit_lending">Credit and lending</option>
+                  <option value="essential_services">Essential services</option>
+                  <option value="law_enforcement_migration">Law enforcement or migration</option>
+                  <option value="justice">Justice and democracy</option>
+                  <option value="healthcare">Healthcare</option>
+                  <option value="customer_support">Customer support</option>
+                  <option value="marketing_content">Marketing and content</option>
+                  <option value="software_engineering">Software engineering</option>
+                  <option value="other">Other</option>
+                </select></label>
+              </div>
+              <label>What the system does <input name="domain_detail" maxLength="500" placeholder="Summarise the decision or task and who is affected" /></label>
+              <div className="row">
+                <label>Decision autonomy <select name="autonomy">
+                  <option value="advisory">Advisory only</option>
+                  <option value="semi_automated">Semi-automated</option>
+                  <option value="fully_automated">Fully automated</option>
+                </select></label>
+                <label>Human oversight <select name="oversight">
+                  <option value="full_review">Full review of every output</option>
+                  <option value="sampling_review">Sampling review</option>
+                  <option value="post_hoc_review">Review after the fact</option>
+                  <option value="none">None</option>
+                </select></label>
+              </div>
             </fieldset>
-            <div className="row">
-              <label>Affected people <select name="affected_persons">
-                <option value="employees">Employees</option>
-                <option value="consumers">Consumers or applicants</option>
-                <option value="minors">Minors</option>
-                <option value="vulnerable">Vulnerable people</option>
-                <option value="general_public">General public</option>
-              </select></label>
-              <label>Reach <select name="reach">
-                <option value="pilot">Pilot</option>
-                <option value="departmental">Department</option>
-                <option value="enterprise">Whole organisation</option>
-                <option value="public">Public</option>
-              </select></label>
-            </div>
-            <div className="row">
-              <label>Jurisdiction <select name="geography">
-                <option value="eu">European Union</option>
-                <option value="uk">United Kingdom</option>
-                <option value="us">United States</option>
-                <option value="global">Global</option>
-              </select></label>
-              <label>Vendor data retention <select name="vendor_retention">
-                <option value="no_vendor_data">No vendor access to data</option>
-                <option value="zero_retention_contract">Zero-retention contract</option>
-                <option value="retains_data">Vendor retains data</option>
-                <option value="unsure">Unsure</option>
-              </select></label>
-            </div>
-            <label className="check"><input type="checkbox" name="vendor_involved" /> External vendor involved</label>
-            <fieldset className="check-grid">
-              <legend>Prohibited-practice indicators</legend>
-              <label><input type="checkbox" name="prohibited" value="social_scoring" /> Social scoring</label>
-              <label><input type="checkbox" name="prohibited" value="manipulative_technique" /> Manipulative technique</label>
-              <label><input type="checkbox" name="prohibited" value="vulnerability_exploitation" /> Exploits vulnerability</label>
-              <label><input type="checkbox" name="prohibited" value="untargeted_facial_scraping" /> Untargeted facial scraping</label>
-              <label><input type="checkbox" name="prohibited" value="emotion_work_education" /> Emotion inference at work or school</label>
-              <label><input type="checkbox" name="prohibited" value="biometric_categorisation_sensitive" /> Sensitive biometric categorisation</label>
-              <label><input type="checkbox" name="prohibited" value="predictive_policing_profiling" /> Predictive policing profiling</label>
-              <label><input type="checkbox" name="prohibited" value="realtime_remote_biometric_id" /> Real-time remote biometric ID</label>
+            <fieldset className="wizard-step" data-step="2" hidden>
+              <legend>Data and exposure</legend>
+              <fieldset className="check-grid">
+                <legend>Data types processed</legend>
+                <label><input type="checkbox" name="data_types" value="pii" /> Personal data</label>
+                <label><input type="checkbox" name="data_types" value="phi" /> Health data</label>
+                <label><input type="checkbox" name="data_types" value="financial" /> Financial data</label>
+                <label><input type="checkbox" name="data_types" value="biometric" /> Biometric data</label>
+                <label><input type="checkbox" name="data_types" value="children" /> Children's data</label>
+                <label><input type="checkbox" name="data_types" value="confidential_ip" /> Confidential IP</label>
+                <label><input type="checkbox" name="data_types" value="none" /> None of these</label>
+              </fieldset>
+              <div className="row">
+                <label>Affected people <select name="affected_persons">
+                  <option value="employees">Employees</option>
+                  <option value="consumers">Consumers or applicants</option>
+                  <option value="minors">Minors</option>
+                  <option value="vulnerable">Vulnerable people</option>
+                  <option value="general_public">General public</option>
+                </select></label>
+                <label>Reach <select name="reach">
+                  <option value="pilot">Pilot</option>
+                  <option value="departmental">Department</option>
+                  <option value="enterprise">Whole organisation</option>
+                  <option value="public">Public</option>
+                </select></label>
+              </div>
+              <div className="row">
+                <label>Jurisdiction <select name="geography">
+                  <option value="eu">European Union</option>
+                  <option value="uk">United Kingdom</option>
+                  <option value="us">United States</option>
+                  <option value="global">Global</option>
+                </select></label>
+                <label>Vendor data retention <select name="vendor_retention">
+                  <option value="no_vendor_data">No vendor access to data</option>
+                  <option value="zero_retention_contract">Zero-retention contract</option>
+                  <option value="retains_data">Vendor retains data</option>
+                  <option value="unsure">Unsure</option>
+                </select></label>
+              </div>
+              <label className="check"><input type="checkbox" name="vendor_involved" /> External vendor involved</label>
+              <fieldset className="check-grid">
+                <legend>Prohibited-practice indicators</legend>
+                <label><input type="checkbox" name="prohibited" value="social_scoring" /> Social scoring</label>
+                <label><input type="checkbox" name="prohibited" value="manipulative_technique" /> Manipulative technique</label>
+                <label><input type="checkbox" name="prohibited" value="vulnerability_exploitation" /> Exploits vulnerability</label>
+                <label><input type="checkbox" name="prohibited" value="untargeted_facial_scraping" /> Untargeted facial scraping</label>
+                <label><input type="checkbox" name="prohibited" value="emotion_work_education" /> Emotion inference at work or school</label>
+                <label><input type="checkbox" name="prohibited" value="biometric_categorisation_sensitive" /> Sensitive biometric categorisation</label>
+                <label><input type="checkbox" name="prohibited" value="predictive_policing_profiling" /> Predictive policing profiling</label>
+                <label><input type="checkbox" name="prohibited" value="realtime_remote_biometric_id" /> Real-time remote biometric ID</label>
+              </fieldset>
+              <label className="check"><input type="checkbox" name="interacts_with_people" /> Interacts directly with people</label>
+              <label className="check"><input type="checkbox" name="generates_synthetic_content" /> Generates synthetic content</label>
             </fieldset>
-            <label className="check"><input type="checkbox" name="interacts_with_people" /> Interacts directly with people</label>
-            <label className="check"><input type="checkbox" name="generates_synthetic_content" /> Generates synthetic content</label>
-            <h3>Register details</h3>
-            <div className="row">
-              <label>Owner <input name="owner" required maxLength="120" /></label>
-              <label>Department <input name="department" required maxLength="120" /></label>
+            <fieldset className="wizard-step" data-step="3" hidden>
+              <legend>Register</legend>
+              <div className="row">
+                <label>Owner <input name="owner" required maxLength="120" /></label>
+                <label>Department <input name="department" required maxLength="120" /></label>
+              </div>
+              <label>Description <input name="description" maxLength="1000" /></label>
+              <label>Vendor or model <input name="vendor_model" maxLength="160" /></label>
+            </fieldset>
+            <div className="wizard-nav">
+              <button type="button" className="secondary" id="ai-assessment-back">Back</button>
+              <button type="button" id="ai-assessment-next">Next</button>
+              <button type="submit" id="ai-assessment-submit" hidden>Submit</button>
             </div>
-            <label>Description <input name="description" maxLength="1000" /></label>
-            <label>Vendor or model <input name="vendor_model" maxLength="160" /></label>
-            <button>Run assessment</button>
           </form>
         </section>
         <section className="card"><h2>Result</h2><div id="ai-assessment-result">Complete the form to classify the use case and generate its action plan.</div></section>
@@ -589,9 +606,15 @@ export function SystemsPage() {
                 <option value="action_required">Action required</option>
                 <option value="blocked">Blocked</option>
               </select></label>
+              <label>Kind <select name="kind">
+                <option value="">All kinds</option>
+                <option value="use_case">Use case</option>
+                <option value="internal_model">Internal model</option>
+                <option value="third_party_saas">Third-party SaaS</option>
+              </select></label>
               <label>Risk tier <select name="risk_tier">
                 <option value="">All tiers</option>
-                <option value="unacceptable">Unacceptable</option>
+                <option value="unacceptable">Critical (unacceptable)</option>
                 <option value="high">High</option>
                 <option value="limited">Limited</option>
                 <option value="minimal">Minimal</option>
@@ -634,7 +657,7 @@ export function FrameworkLibraryPage() {
               </select></label>
               <label>Risk category <select name="risk_category">
                 <option value="">All categories</option>
-                <option value="unacceptable">Unacceptable</option>
+                <option value="unacceptable">Critical (unacceptable)</option>
                 <option value="high">High</option>
                 <option value="limited">Limited</option>
                 <option value="minimal">Minimal</option>
@@ -656,18 +679,22 @@ export function DocumentsPage() {
   return (
     <section id="documents" className="page" hidden>
       <h1>Governance document generator</h1>
-      <p className="subtitle">Fill-in-the-blank drafts for acceptable use, vendor due diligence and model transparency. Export as Markdown.</p>
+      <p className="subtitle">Fill-in-the-blank drafts for acceptable use, vendor due diligence and model transparency. Export as Markdown or PDF.</p>
       <div className="split">
         <section className="card" data-write="">
           <h2>Document setup</h2>
           <form id="document-form">
             <label>Template <select id="doc-template" name="template_id"></select></label>
+            <label>Format <select id="doc-format" name="format">
+              <option value="markdown">Markdown</option>
+              <option value="pdf">PDF</option>
+            </select></label>
             <div id="doc-fields"></div>
-            <button>Generate Markdown</button>
+            <button id="doc-generate">Generate Markdown</button>
           </form>
           <a id="doc-download" className="button-link" hidden>Download Markdown</a>
         </section>
-        <section className="card"><h2>Markdown preview</h2><pre id="doc-preview">Choose a template to begin.</pre></section>
+        <section className="card"><h2>Preview</h2><pre id="doc-preview">Choose a template to begin.</pre></section>
       </div>
     </section>
   );

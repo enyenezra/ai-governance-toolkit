@@ -24,7 +24,7 @@ case "${1:-start}" in
     printf '%s\n' "Workspace: http://127.0.0.1:$port/workspace" "Use AIGOVKIT_API_KEY from $env_file."
     ;;
   seed)
-    "${compose[@]}" exec -T api python -m aigovkit.bootstrap --import-json examples/department-inventory.json
+    "${compose[@]}" exec -T api python -m aigovkit.bootstrap --import-json examples/department-inventory.json --seed-ai-systems
     ;;
   stop)
     "${compose[@]}" down

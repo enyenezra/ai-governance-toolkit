@@ -3,8 +3,23 @@ import os
 from pathlib import Path
 
 from aigovkit.connectors import InventoryConnector, JsonInventoryConnector
+from aigovkit.seed_systems import SEED_MEMBER, seed_ai_systems
 from aigovkit.storage import PostgresInventory
-from aigovkit.tenancy import configured_tenants, schema_for
+from aigovkit.tenancy import Session, configured_tenants, schema_for
+
+
+def targets(
+    tenant: str | None, scopes: dict[str, str]
+) -> list[tuple[str | None, str | None]]:
+    """Return the (tenant, schema) pairs this run touches.
+
+    A selected tenant narrows the run to one schema; without a selection every
+    configured tenant is prepared, and a deployment without tenants falls back
+    to the default schema.
+    """
+    if tenant:
+        return [(tenant, scopes[tenant])]
+    return list(scopes.items()) or [(None, None)]
 
 
 def main() -> None:
@@ -14,6 +29,11 @@ def main() -> None:
     )
     parser.add_argument(
         "--tenant", help="Select a configured tenant for inventory import."
+    )
+    parser.add_argument(
+        "--seed-ai-systems",
+        action="store_true",
+        help="Insert the three sample AI systems when they are absent.",
     )
     args = parser.parse_args()
     connector: InventoryConnector | None = (
@@ -29,12 +49,30 @@ def main() -> None:
         parser.error("Select a configured tenant.")
     if records is not None and scopes and args.tenant is None:
         parser.error("Specify --tenant before importing inventory in tenant mode.")
-    schemas = [scopes[args.tenant]] if args.tenant else list(scopes.values()) or [None]
-    for schema in schemas:
+    # Seeding writes an audit event per row, so an unqualified run would spread
+    # unattributed sample data across every tenant schema.
+    if args.seed_ai_systems and scopes and args.tenant is None:
+        parser.error(
+            "Specify --tenant before seeding sample AI systems in tenant mode."
+        )
+    for tenant_id, schema in targets(args.tenant, scopes):
         store = PostgresInventory(os.environ["AIGOVKIT_DATABASE_URL"], schema)
         store.initialize()
         if records is not None:
             store.put(records)
+        if args.seed_ai_systems:
+            # A dedicated store carries the seed identity, so the import path
+            # above stays unattributed while every seeded pair is audited as
+            # sample-seed. Notification rows still follow EVENT_PRIORITIES.
+            seed_store = PostgresInventory(
+                os.environ["AIGOVKIT_DATABASE_URL"],
+                schema,
+                actor=Session(
+                    tenant_id, "editor", member=SEED_MEMBER, credential="api_key"
+                ),
+            )
+            count = seed_ai_systems(seed_store)
+            print(f"Seeded {count} sample AI systems in schema {schema or 'default'}.")
 
 
 if __name__ == "__main__":

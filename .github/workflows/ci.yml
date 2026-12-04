@@ -50,6 +50,8 @@ jobs:
         run: |
           npm ci --prefix tests/browser
           tests/browser/node_modules/.bin/playwright-core install --with-deps chromium
+      - name: Workspace UI harness
+        run: node tests/browser/workspace-harness.cjs
       - name: Browser accessibility and permissions
         run: bash scripts/browser-smoke.sh
         env:

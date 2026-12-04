@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
@@ -110,6 +110,28 @@ def workspace_page() -> FileResponse:
     return FileResponse(
         WEB_DIR / "workspace.html", headers={"Content-Security-Policy": BROWSER_CSP}
     )
+
+
+# Short, unambiguous entry points for the workspace tabs. They are redirects so
+# the hash-routed shell keeps a single canonical address.
+@app.get("/frameworks", include_in_schema=False)
+def frameworks_page() -> RedirectResponse:
+    return RedirectResponse("/workspace#framework-library", status_code=307)
+
+
+@app.get("/inventory", include_in_schema=False)
+def inventory_page() -> RedirectResponse:
+    return RedirectResponse("/workspace#systems", status_code=307)
+
+
+@app.get("/assess", include_in_schema=False)
+def assess_page() -> RedirectResponse:
+    return RedirectResponse("/workspace#assess-ai", status_code=307)
+
+
+@app.get("/templates", include_in_schema=False)
+def templates_page() -> RedirectResponse:
+    return RedirectResponse("/workspace#documents", status_code=307)
 
 
 @app.get("/health")

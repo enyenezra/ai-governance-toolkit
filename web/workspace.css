@@ -61,7 +61,7 @@ ul { padding-left: 1.25rem; }
 
 textarea { min-height: 5rem; resize: vertical; }
 
-.badge { display: inline-block; padding: .12rem .55rem; border-radius: 999px; font-size: .78rem; font-weight: 700; }
+.badge { display: inline-block; padding: .12rem .55rem; border-radius: 999px; font-size: .78rem; font-weight: 700; white-space: nowrap; }
 .badge.tier-unacceptable { background: #fde2e1; color: #8a1c1c; }
 .badge.tier-high { background: #ffe8cc; color: #8a4b00; }
 .badge.tier-limited { background: #fff6cc; color: #6b5900; }
@@ -79,4 +79,12 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40rem; overflo
 #system-detail h4, #framework-detail h4, #ai-assessment-result h4 { margin: 1rem 0 .3rem; }
 #system-detail .status-form { margin-top: .4rem; padding-top: .9rem; border-top: 1px solid var(--border); }
 #framework-detail a { color: var(--purple); }
+.wizard-progress { display: flex; flex-wrap: wrap; gap: .45rem; list-style: none; padding: 0; margin: 0 0 .2rem; }
+.wizard-progress li { padding: .3rem .7rem; border-radius: 999px; background: #f0edfa; color: #55536b; font-size: .82rem; font-weight: 650; }
+.wizard-progress li[aria-current="step"] { background: var(--purple); color: white; }
+.wizard-step { display: grid; gap: .8rem; border: 0; padding: 0; margin: 0; min-width: 0; }
+.wizard-step legend { padding: 0; margin-bottom: .15rem; font-size: 1rem; font-weight: 700; }
+.wizard-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+#system-list .table-scroll table { min-width: 48rem; }
+#system-list th { white-space: nowrap; }
 @media (max-width: 660px) { .check-grid { grid-template-columns: 1fr; } }

@@ -1,10 +1,17 @@
-"""Fill-in-the-blank governance document generators rendered as Markdown."""
+"""Fill-in-the-blank governance document generators rendered as Markdown or PDF."""
 
 import html
-from typing import Annotated
+import re
+from io import BytesIO
+from typing import Annotated, Literal
+from xml.sax.saxutils import escape as xml_escape
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import Response
 from pydantic import Field, StringConstraints
+from reportlab.lib import colors
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
 
 from aigovkit.api import Store
 from aigovkit.foundation import Actor, database_call
@@ -38,6 +45,7 @@ class ExportTemplate(StrictModel):
 
 class ExportRequest(StrictModel):
     values: dict[Key, Value] = Field(max_length=40)
+    format: Literal["markdown", "pdf"] = "markdown"
 
 
 DISCLAIMER = (
@@ -375,6 +383,79 @@ RENDERERS = {
     "model-card": (render_model_card, "model-card-transparency-notice.md"),
 }
 
+PDF_STYLES = getSampleStyleSheet()
+PDF_SPACER = 8
+PDF_BULLET = "\u2022"
+PDF_RULE = "---"
+# ReportLab lays out every paragraph eagerly, so the size cap bounds rendering
+# time and memory for a document the user cannot see the size of beforehand.
+PDF_MAX_CHARS = 25_000
+PDF_MAX_LINES = 1_200
+BOLD_MARKER = re.compile(r"\*\*([^*]+)\*\*")
+STAR_ITALIC = re.compile(r"(?<!\*)\*([^*\s](?:[^*]*[^*\s])?)\*(?!\*)")
+UNDERSCORE_ITALIC = re.compile(r"(?<!\w)_([^_\s](?:[^_]*[^_\s])?)_(?!\w)")
+
+
+def _pdf_text(text: str) -> str:
+    """Escape one Markdown line and keep only the toolkit's inline styling.
+
+    The Markdown layer already escapes submitted values for an HTML renderer, so
+    the entity is undone first; otherwise a legitimate ampersand would be printed
+    as ``&amp;``. The result is escaped again, so no submitted text can reach
+    ReportLab as markup. Only then are inline markers swapped for attribute-free
+    ``<b>``/``<i>`` tags, and a marker pair must wrap non-empty text on one line.
+    """
+    escaped = xml_escape(html.unescape(text))
+    escaped = BOLD_MARKER.sub(r"<b>\1</b>", escaped)
+    escaped = STAR_ITALIC.sub(r"<i>\1</i>", escaped)
+    return UNDERSCORE_ITALIC.sub(r"<i>\1</i>", escaped)
+
+
+def _pdf_elements(markdown: str) -> list[object]:
+    elements: list[object] = []
+    for line in markdown.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            elements.append(Spacer(1, PDF_SPACER))
+        elif stripped == PDF_RULE:
+            elements.append(
+                HRFlowable(
+                    width="100%",
+                    thickness=0.5,
+                    color=colors.grey,
+                    spaceBefore=2,
+                    spaceAfter=6,
+                )
+            )
+        elif stripped.startswith("# "):
+            elements.append(Paragraph(_pdf_text(stripped[2:]), PDF_STYLES["Title"]))
+        elif stripped.startswith("## "):
+            elements.append(Paragraph(_pdf_text(stripped[3:]), PDF_STYLES["Heading2"]))
+        elif stripped.startswith("- "):
+            elements.append(
+                Paragraph(
+                    _pdf_text(stripped[2:]),
+                    PDF_STYLES["BodyText"],
+                    bulletText=PDF_BULLET,
+                )
+            )
+        else:
+            elements.append(Paragraph(_pdf_text(stripped), PDF_STYLES["BodyText"]))
+    return elements
+
+
+def render_pdf(markdown: str) -> bytes:
+    """Render generated Markdown to PDF bytes with the toolkit's default styles."""
+    if len(markdown) > PDF_MAX_CHARS:
+        raise ValueError(f"PDF export exceeds the {PDF_MAX_CHARS}-character limit.")
+    if len(markdown.splitlines()) > PDF_MAX_LINES:
+        raise ValueError(f"PDF export exceeds the {PDF_MAX_LINES}-line limit.")
+    output = BytesIO()
+    SimpleDocTemplate(output, title="AI Governance Toolkit export").build(
+        _pdf_elements(markdown)
+    )
+    return output.getvalue()
+
 
 @router.get("/export-templates")
 def export_templates() -> dict:
@@ -384,10 +465,12 @@ def export_templates() -> dict:
     }
 
 
-@router.post("/exports/{template_id}")
+# The endpoint returns either the Markdown JSON body or a PDF Response, so the
+# response model is declared here instead of inferred from the return type.
+@router.post("/exports/{template_id}", response_model=None)
 def create_export(
     template_id: str, request: ExportRequest, store: Store, actor: Actor
-) -> dict:
+) -> dict | Response:
     template = BY_ID.get(template_id)
     if template is None:
         raise HTTPException(404, "Export template not found.")
@@ -406,10 +489,29 @@ def create_export(
         )
     render, filename = RENDERERS[template_id]
     markdown = render(request.values)
+    payload = None
+    if request.format == "pdf":
+        try:
+            payload = render_pdf(markdown)
+        except ValueError:
+            raise HTTPException(422, "Export is too large to render as PDF.") from None
     # Record that a document was produced without storing the submitted values.
+    # Rendering happens first, so a rejected, oversized or failed export leaves
+    # no audit row.
     database_call(
         store.record_audit, "export.generated", "export_template", template_id
     )
+    if payload is not None:
+        return Response(
+            payload,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": (
+                    f'attachment; filename="{filename.removesuffix(".md")}.pdf"'
+                ),
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
     return {
         "template_id": template_id,
         "format": "markdown",
