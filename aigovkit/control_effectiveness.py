@@ -2,6 +2,7 @@
 
 from aigovkit.templates import CONTROLS
 
+
 def summarise_controls(rows, as_of: str, cutoff: str, freshness_days: int) -> dict:
     """Conservative evidence summary across the catalogue, including untested controls."""
     by_id = {row["control_id"]: row for row in rows}
