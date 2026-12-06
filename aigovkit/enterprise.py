@@ -1,6 +1,6 @@
 """Tenant governance registers and continuous monitoring from submitted evidence."""
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -9,6 +9,7 @@ from psycopg.types.json import Jsonb
 from pydantic import Field, StringConstraints
 
 from aigovkit.api import Store, load
+from aigovkit.control_effectiveness import summarise_controls
 from aigovkit.foundation import Actor, Limit, Offset, database_call
 from aigovkit.models import Agent, Identifier, StrictModel, Tool
 from aigovkit.readiness_extensions import REFERENCES
@@ -340,5 +341,40 @@ def monitoring(store: Store) -> dict:
                 "as_of": today,
                 "coverage": "submitted_evidence",
             }
+
+    return database_call(collect)
+
+@router.get("/control-effectiveness")
+def control_effectiveness(
+    store: Store,
+    actor: Actor,
+    freshness_days: Annotated[int, Query(ge=1, le=366)] = 90,
+) -> dict:
+    """Summarise recorded control outcomes, not independent compliance assurance."""
+    if not actor.member or actor.role not in {"editor", "publisher", "auditor"}:
+        raise HTTPException(403, "Control reports require a named governance role.")
+    today = datetime.now(UTC).date()
+    cutoff = (today - timedelta(days=freshness_days - 1)).isoformat()
+
+    def collect():
+        with store.connect() as conn, conn.cursor(row_factory=dict_row) as cursor:
+            rows = cursor.execute(
+                """
+                SELECT body->>'control_id' AS control_id,
+                    count(*) FILTER (WHERE body->>'checked_on' BETWEEN %s AND %s
+                        AND body->>'result'='pass') AS passed,
+                    count(*) FILTER (WHERE body->>'checked_on' BETWEEN %s AND %s
+                        AND body->>'result'='fail') AS failed,
+                    count(*) FILTER (WHERE body->>'checked_on' BETWEEN %s AND %s
+                        AND body->>'result'='inconclusive') AS inconclusive,
+                    max(body->>'checked_on') FILTER
+                        (WHERE body->>'checked_on' <= %s) AS last_checked,
+                    count(*) FILTER (WHERE body->>'checked_on' > %s) AS future_dated
+                FROM foundation_documents WHERE kind='register_control_check'
+                GROUP BY body->>'control_id'
+                """,
+                (cutoff, today.isoformat()) * 3 + (today.isoformat(),) * 2,
+            ).fetchall()
+        return summarise_controls(rows, today.isoformat(), cutoff, freshness_days)
 
     return database_call(collect)
