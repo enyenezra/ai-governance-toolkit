@@ -144,6 +144,20 @@ export function OperationsPage() {
     <section id="operations" className="page" hidden>
       <h1>Governance registers</h1>
       <div id="monitoring-summary" className="metrics"></div>
+      <section id="control-effectiveness-panel" className="card" hidden>
+        <h2>Control effectiveness</h2>
+        <p>Recorded outcomes and evidence gaps, not certification of compliance.</p>
+        <form id="control-effectiveness-form">
+          <label>Evidence window <select name="freshness_days" defaultValue="90">
+            <option value="30">30 days</option><option value="90">90 days</option>
+            <option value="180">180 days</option><option value="366">366 days</option>
+          </select></label>
+          <button>Refresh report</button>
+        </form>
+        <p id="control-effectiveness-summary" role="status"></p>
+        <div id="control-effectiveness-results"></div>
+        <button id="control-effectiveness-download" type="button" className="secondary" disabled>Download JSON report</button>
+      </section>
       <div className="split">
         <section className="card">
           <label>Register <select id="register-kind">
