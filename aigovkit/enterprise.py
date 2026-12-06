@@ -375,6 +375,28 @@ def control_effectiveness(
                 """,
                 (cutoff, today.isoformat()) * 3 + (today.isoformat(),) * 2,
             ).fetchall()
-        return summarise_controls(rows, today.isoformat(), cutoff, freshness_days)
+            gate = cursor.execute(
+                """
+                WITH decisions AS (
+                    SELECT body->>'check_id' AS check_id,
+                        bool_and(body->>'matched'='true') AS matched
+                    FROM foundation_documents
+                    WHERE kind='guardrail_verification'
+                      AND (created_at AT TIME ZONE 'UTC')::date BETWEEN %s AND %s
+                    GROUP BY body->>'check_id'
+                )
+                SELECT count(*) FILTER (WHERE matched) AS matched,
+                    count(*) FILTER (WHERE NOT matched) AS mismatched
+                FROM decisions
+                """,
+                (cutoff, today.isoformat()),
+            ).fetchone()
+        report = summarise_controls(rows, today.isoformat(), cutoff, freshness_days)
+        report["gateway_verifications"] = {
+            **gate,
+            "coverage": "distinct_decisions_with_recorded_expectations",
+            "limitations": "Gateway checks only; not proof of external enforcement.",
+        }
+        return report
 
     return database_call(collect)
