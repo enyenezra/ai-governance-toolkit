@@ -24,3 +24,9 @@ another failure within the window.
 
 Rollback before merge: close this pull request. After merge: revert its commits
 through an approved pull request. Existing evidence remains unchanged.
+
+## Workspace and gateway evidence
+
+Open Governance registers as a named editor, publisher or auditor. Choose the evidence window, refresh the report, review colour-coded outcomes and suggested follow-up, and download the displayed JSON snapshot. Colours describe evidence outcomes, not regulatory compliance.
+
+Gateway verification counts use distinct check IDs with expectations recorded during the selected UTC window. Any mismatch for a check takes precedence over matches. These counts are separate from catalogue control checks and do not establish current deployment effectiveness or external enforcement. No new runtime tests or external requests are executed by this report.
