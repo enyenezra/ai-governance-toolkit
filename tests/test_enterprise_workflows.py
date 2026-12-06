@@ -634,3 +634,32 @@ def test_detection_and_temporary_containment(tenant, monkeypatch):
         "containment.execute_rejected",
         "containment.rollback",
     } <= actions
+
+def test_control_effectiveness_report(tenant):
+    editor = tenant["editor"]
+    endpoint = "/v1/control-effectiveness"
+    assert tenant["gateway"].get(endpoint).status_code == 403
+    assert editor.get(endpoint + "?freshness_days=0").status_code == 422
+    before = editor.get(endpoint)
+    assert before.status_code == 200
+    assert before.json()["controls_with_current_evidence"] == 0
+
+    from datetime import UTC, datetime
+
+    evidence = {
+        "kind": "control_check",
+        "title": "Synthetic access test",
+        "control_id": "CTRL-ACCESS",
+        "reviewer": "editor",
+        "result": "fail",
+        "evidence_reference": "synthetic-test",
+        "checked_on": datetime.now(UTC).date().isoformat(),
+    }
+    assert editor.put("/v1/registers/control_check/example", json=evidence).status_code == 200
+    response = tenant["auditor"].get(endpoint)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["controls_with_current_evidence"] == 1
+    access = next(c for c in result["controls"] if c["control_id"] == "CTRL-ACCESS")
+    assert access["status"] == "failure_observed"
+    assert access["pass_rate_percent"] == 0
