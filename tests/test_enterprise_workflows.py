@@ -95,6 +95,17 @@ def test_gate_deployment_rollback_verification_and_suspend(tenant):
     )
     assert verification.json()["matched"]
 
+    mismatch = publisher.post(
+        "/v1/guardrail-verifications",
+        json={"check_id": observed.json()["id"], "expected": "deny"},
+    )
+    assert mismatch.status_code == 201
+    assert not mismatch.json()["matched"]
+    report = publisher.get("/v1/control-effectiveness").json()
+    assert report["gateway_verifications"]["matched"] == 0
+    assert report["gateway_verifications"]["mismatched"] == 1
+
+
     import httpx
     from fastapi import FastAPI
 
