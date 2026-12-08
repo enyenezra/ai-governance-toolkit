@@ -148,6 +148,20 @@ const server = http.createServer(async (request, response) => {
     }
     return sendJson(response, 200, { organisation_id: "harness", role: "editor", member_id: API_KEY });
   }
+  if (url.pathname === "/v1/monitoring") return sendJson(response, 200, {
+    open_incidents: 0, high_residual_risks: 0, rotations_due: 0, failed_control_checks: 1,
+  });
+  if (url.pathname.startsWith("/v1/registers/")) return sendJson(response, 200, []);
+  if (url.pathname === "/v1/control-effectiveness") return sendJson(response, 200, {
+    as_of: "2026-12-06", window_start: "2026-11-07", freshness_days: Number(url.searchParams.get("freshness_days")),
+    catalogue_controls: 2, controls_with_current_evidence: 1,
+    limitations: "Submitted evidence only.",
+    gateway_verifications: { matched: 1, mismatched: 2, limitations: "Gateway only." },
+    controls: [
+      {control_id: "CTRL-ACCESS", description: "Access", status: "failure_observed", passed: 1, failed: 1, inconclusive: 0, pass_rate_percent: 50, last_checked: "2026-12-06", future_dated: 0},
+      {control_id: "CTRL-DATA", description: "Data", status: "no_evidence", passed: 0, failed: 0, inconclusive: 0, pass_rate_percent: null, last_checked: null, future_dated: 0},
+    ],
+  });
   if (url.pathname === "/v1/systems/summary" && request.method === "GET") {
     const tiers = { unacceptable: 0, high: 0, limited: 0, minimal: 0 };
     const statuses = { approved: 0, in_review: 0, action_required: 0, blocked: 0 };
@@ -676,6 +690,37 @@ async function main() {
 
     await check("document generator passes WCAG A/AA checks", async () => {
       await assertAccessible(page);
+    });
+
+    await check("control effectiveness shows evidence gaps and downloads the selected report", async () => {
+      let releaseReport;
+      const reportReady = new Promise((resolve) => { releaseReport = resolve; });
+      await page.route("**/v1/control-effectiveness?*", async (route) => {
+        await reportReady;
+        await route.continue();
+      }, { times: 1 });
+      await page.evaluate(() => { location.hash = "operations"; });
+      const panel = page.locator("#control-effectiveness-panel");
+      try {
+        await panel.getByText("Loading evidence…").waitFor();
+        await page.locator("#monitoring-summary").getByText("Open incidents").waitFor();
+      } finally {
+        releaseReport();
+      }
+      await panel.getByText("Failure observed", {exact: true}).waitFor();
+      assert.match(await panel.innerText(), /50%/);
+      assert.match(await panel.innerText(), /Not measured/);
+      assert.match(await panel.innerText(), /1 matched, 2 mismatched/);
+      await panel.locator("select").selectOption("30");
+      await panel.getByRole("button", {name: "Refresh report"}).click();
+      await page.waitForFunction(() => !document.querySelector("#control-effectiveness-download").disabled);
+      const pending = page.waitForEvent("download");
+      await panel.getByRole("button", {name: "Download JSON report"}).click();
+      const download = await pending;
+      assert.equal(download.suggestedFilename(), "control-effectiveness-2026-12-06.json");
+      const report = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
+      assert.equal(report.freshness_days, 30);
+      assert.equal(report.controls[1].pass_rate_percent, null);
     });
 
     await check("no uncaught page errors were raised", async () => {

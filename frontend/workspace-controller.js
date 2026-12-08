@@ -1,3 +1,4 @@
+import { showControlEffectiveness } from "./control-effectiveness.jsx";
 import { releaseResult, renderReadinessResult, renderRiskResult, renderTable } from "./workspace-results.jsx";
 
 export function initializeWorkspace() {
@@ -815,6 +816,9 @@ export function initializeWorkspace() {
       byId("published-list").replaceChildren(...(entries.length ? entries : [node("p", "No published policies yet.")]));
     },
     async operations() {
+      const panel = byId("control-effectiveness-panel");
+      panel.hidden = !session.member_id || !["editor", "publisher", "auditor"].includes(session.role);
+      if (!panel.hidden) showControlEffectiveness(panel, request);
       const metrics = await request("/monitoring");
       const labels = { open_incidents: "Open incidents", high_residual_risks: "High residual risks",
         rotations_due: "Rotations due", failed_control_checks: "Failed control tests" };
@@ -1459,6 +1463,7 @@ export function initializeWorkspace() {
       aiSubmit.disabled = false;
     }
   });
+
 
   byId("register-kind").addEventListener("change", () => runPolicyAction(() => load.operations()));
   onSubmit("register-form", async (data) => {

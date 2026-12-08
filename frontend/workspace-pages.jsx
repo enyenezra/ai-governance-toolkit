@@ -144,6 +144,7 @@ export function OperationsPage() {
     <section id="operations" className="page" hidden>
       <h1>Governance registers</h1>
       <div id="monitoring-summary" className="metrics"></div>
+      <section id="control-effectiveness-panel" className="card" hidden />
       <div className="split">
         <section className="card">
           <label>Register <select id="register-kind">
