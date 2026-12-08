@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased governance reporting
+
+- Add a control effectiveness report with evidence freshness, gateway verification totals, and JSON export. The React panel loads independently of Governance Registers.
+
 ## Unreleased security review
 
 - Close oversized-body 413 responses with `Connection: close` so an undrained
