@@ -693,8 +693,20 @@ async function main() {
     });
 
     await check("control effectiveness shows evidence gaps and downloads the selected report", async () => {
+      let releaseReport;
+      const reportReady = new Promise((resolve) => { releaseReport = resolve; });
+      await page.route("**/v1/control-effectiveness?*", async (route) => {
+        await reportReady;
+        await route.continue();
+      }, { times: 1 });
       await page.evaluate(() => { location.hash = "operations"; });
       const panel = page.locator("#control-effectiveness-panel");
+      try {
+        await panel.getByText("Loading evidence…").waitFor();
+        await page.locator("#monitoring-summary").getByText("Open incidents").waitFor();
+      } finally {
+        releaseReport();
+      }
       await panel.getByText("Failure observed", {exact: true}).waitFor();
       assert.match(await panel.innerText(), /50%/);
       assert.match(await panel.innerText(), /Not measured/);

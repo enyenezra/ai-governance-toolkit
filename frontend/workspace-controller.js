@@ -1,3 +1,4 @@
+import { showControlEffectiveness } from "./control-effectiveness.jsx";
 import { releaseResult, renderReadinessResult, renderRiskResult, renderTable } from "./workspace-results.jsx";
 
 export function initializeWorkspace() {
@@ -817,7 +818,7 @@ export function initializeWorkspace() {
     async operations() {
       const panel = byId("control-effectiveness-panel");
       panel.hidden = !session.member_id || !["editor", "publisher", "auditor"].includes(session.role);
-      if (!panel.hidden) await loadControlEffectiveness();
+      if (!panel.hidden) showControlEffectiveness(panel, request);
       const metrics = await request("/monitoring");
       const labels = { open_incidents: "Open incidents", high_residual_risks: "High residual risks",
         rotations_due: "Rotations due", failed_control_checks: "Failed control tests" };
@@ -1463,76 +1464,6 @@ export function initializeWorkspace() {
     }
   });
 
-
-  let controlReport;
-  let controlReportRequest = 0;
-  async function loadControlEffectiveness() {
-    const generation = ++controlReportRequest;
-    const button = byId("control-effectiveness-download");
-    button.disabled = true;
-    controlReport = undefined;
-    const result = byId("control-effectiveness-results");
-    result.replaceChildren();
-    byId("control-effectiveness-summary").textContent = "Loading evidence…";
-    const days = new FormData(byId("control-effectiveness-form")).get("freshness_days");
-    try {
-      const report = await request("/control-effectiveness?freshness_days=" + encodeURIComponent(days));
-      if (generation !== controlReportRequest) return;
-      const labels = {
-        failure_observed: ["Failure observed", "tier-unacceptable", "Investigate failed checks and record remediation."],
-        inconclusive: ["Inconclusive", "tier-high", "Obtain sufficient evidence and retest."],
-        pass_observed: ["Pass observed", "tier-minimal", "Maintain periodic testing."],
-        stale: ["Stale evidence", "tier-high", "Repeat the control check."],
-        no_evidence: ["No evidence", "tier-high", "Confirm applicability and collect evidence."],
-      };
-      const grid = node("div", undefined, "table-scroll");
-      const tableElement = node("table");
-      const head = node("thead");
-      const heading = node("tr");
-      for (const name of ["Control", "Evidence status", "Pass / fail / inconclusive", "Observed pass rate", "Last checked (UTC)", "Recommended follow-up"]) {
-        const th = node("th", name);
-        th.scope = "col";
-        heading.append(th);
-      }
-      head.append(heading);
-      const body = node("tbody");
-      for (const control of report.controls) {
-        const [label, tier, action] = labels[control.status] || ["Unknown", "tier-high", "Review evidence."];
-        const row = node("tr");
-        const status = node("td");
-        status.append(node("span", label, "badge " + tier));
-        row.append(node("td", control.control_id + " · " + control.description), status,
-          node("td", [control.passed, control.failed, control.inconclusive].join(" / ")),
-          node("td", control.pass_rate_percent == null ? "Not measured" : control.pass_rate_percent + "%"),
-          node("td", control.last_checked || "None"),
-          node("td", action + (control.future_dated ? " Review future-dated records: " + control.future_dated + "." : "")));
-        body.append(row);
-      }
-      tableElement.append(head, body);
-      grid.append(tableElement);
-      result.append(grid, node("p", report.limitations));
-      const gate = report.gateway_verifications;
-      if (gate) result.append(node("p", "Gateway verification: " + gate.matched + " matched, " + gate.mismatched + " mismatched distinct decisions. " + gate.limitations));
-      byId("control-effectiveness-summary").textContent = report.controls_with_current_evidence + " of " + report.catalogue_controls + " catalogue controls have current evidence · " + report.window_start + " to " + report.as_of + " UTC.";
-      controlReport = report;
-      button.disabled = false;
-    } catch (error) {
-      if (generation === controlReportRequest) byId("control-effectiveness-summary").textContent = "Report unavailable: " + error.message;
-    }
-  }
-
-  onSubmit("control-effectiveness-form", loadControlEffectiveness);
-  byId("control-effectiveness-download").addEventListener("click", () => {
-    if (!controlReport) return;
-    const address = URL.createObjectURL(new Blob([JSON.stringify(controlReport, null, 2)], {type: "application/json"}));
-    const link = node("a");
-    link.href = address;
-    link.download = "control-effectiveness-" + controlReport.as_of + ".json";
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(address), 1000);
-  });
 
   byId("register-kind").addEventListener("change", () => runPolicyAction(() => load.operations()));
   onSubmit("register-form", async (data) => {
